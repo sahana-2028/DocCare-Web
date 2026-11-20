@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="sliders-horizontal"></i> Notification &amp; Account Preferences</h3>
+            </div>
+            <div class="card-body">
+              <form id="settings-form">
+                <div class="toggle-row">
+                  <div class="toggle-info">
+                    <h4>Email Notifications</h4>
+                    <p>Send scheduled reminders to your registered email via Nodemailer SMTP.</p>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="pref-email">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div class="toggle-info">
+                    <h4>SMS Notifications</h4>
+                    <p>Send urgent expiry and due-date SMS alerts via your configured SMS gateway.</p>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="pref-sms">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div class="toggle-info">
+                    <h4>In-App Notifications</h4>
+                    <p>Display reminder alerts in the DocCare Notification Centre.</p>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="pref-inapp">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div class="toggle-row">
+                  <div class="toggle-info">
+                    <h4>Two-Step Login Verification (OTP)</h4>
+                    <p>Require a 6-digit one-time password on every sign-in for extra protection.</p>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="pref-2fa">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div class="form-group" style="margin-top:18px;">
+                  <label for="pref-timezone" class="form-label">Preferred Timezone</label>
+                  <select id="pref-timezone" class="form-select"></select>
+                  <div class="form-hint">Used by the reminder engine to schedule alerts at 9:00 AM in your local timezone.</div>
+                </div>
+
+                <button type="submit" id="save-settings-btn" class="btn btn-primary">
+                  <i data-lucide="save"></i> Save Preferences
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="plug"></i> External Service Connections</h3>
+            </div>
+            <div class="card-body">
+              <p style="font-size:0.87rem;color:var(--text-secondary);margin-bottom:16px;">
+                Live readiness status reported by the DocCare backend based on environment variables in <code>backend/.env</code>.
+              </p>
+              <div id="external-services-status">
+                <div class="loading-state"><span class="spinner"></span></div>
+              </div>
+              <div class="alert alert-info" style="margin-top:18px;margin-bottom:0;">
+                <i data-lucide="book-open"></i>
+                <div>See <strong>docs/SETUP_GUIDE.md</strong> for exact step-by-step instructions to configure MongoDB Atlas, Cloudinary, Gmail SMTP, and SMS providers.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/profile.js"></script>
+</body>
+</html>

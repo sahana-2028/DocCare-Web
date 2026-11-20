@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <!-- Welcome Row -->
+        <div style="margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+          <div>
+            <h2 id="dashboard-welcome" style="font-size:1.6rem;font-weight:800;">Welcome back</h2>
+            <p style="color:var(--text-secondary);font-size:0.92rem;margin-top:2px;">Your personal document, bill &amp; warranty vault at a glance.</p>
+          </div>
+          <a href="documents.html" class="btn btn-primary">
+            <i data-lucide="upload"></i> Upload Document
+          </a>
+        </div>
+
+        <!-- 4 Vibrant Apple Bento Stat Tiles (loaded from GET /api/dashboard) -->
+        <section id="dashboard-stats" class="bento-tiles-grid">
+          <div class="loading-state" style="grid-column:1/-1;"><span class="spinner"></span><span>Loading your vault...</span></div>
+        </section>
+
+        <!-- Main Apple Wallet Bento Split (Recent Vault Cards | Upcoming Timeline) -->
+        <section class="bento-main-split">
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="wallet-cards"></i> Vault Highlights &amp; Recent Documents</h3>
+              <a href="documents.html" class="btn btn-ghost btn-sm">Open Vault &rarr;</a>
+            </div>
+            <div class="card-body" id="recent-documents-list">
+              <div class="loading-state"><span class="spinner"></span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="calendar-clock"></i> Upcoming</h3>
+              <a href="reminders.html" class="btn btn-ghost btn-sm">All Alerts</a>
+            </div>
+            <div class="card-body" id="upcoming-expirations-list">
+              <div class="loading-state"><span class="spinner"></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Action Pills -->
+        <div class="quick-actions-grid">
+          <a href="documents.html" class="quick-action-btn">
+            <span class="quick-action-icon"><i data-lucide="file-plus-2"></i></span>
+            <span>Add Document</span>
+          </a>
+          <a href="bills.html" class="quick-action-btn">
+            <span class="quick-action-icon"><i data-lucide="receipt"></i></span>
+            <span>Add Bill</span>
+          </a>
+          <a href="warranties.html" class="quick-action-btn">
+            <span class="quick-action-icon"><i data-lucide="shield-plus"></i></span>
+            <span>Add Warranty</span>
+          </a>
+          <a href="services.html" class="quick-action-btn">
+            <span class="quick-action-icon"><i data-lucide="wrench"></i></span>
+            <span>Log Service</span>
+          </a>
+          <a href="reminders.html" class="quick-action-btn">
+            <span class="quick-action-icon"><i data-lucide="alarm-clock"></i></span>
+            <span>Custom Reminder</span>
+          </a>
+        </div>
+
+        <!-- Secondary Panels: Pending Payments & Upcoming Reminders -->
+        <section class="dashboard-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="receipt"></i> Pending &amp; Overdue Bills</h3>
+              <a href="bills.html" class="btn btn-ghost btn-sm">Manage Bills</a>
+            </div>
+            <div class="card-body" id="pending-payments-list">
+              <div class="loading-state"><span class="spinner"></span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="alarm-clock"></i> Scheduled Reminders</h3>
+              <a href="reminders.html" class="btn btn-ghost btn-sm">Reminder Engine</a>
+            </div>
+            <div class="card-body" id="upcoming-reminders-list">
+              <div class="loading-state"><span class="spinner"></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Notifications -->
+        <section class="card">
+          <div class="card-header">
+            <h3><i data-lucide="bell"></i> Recent Notifications</h3>
+            <a href="notifications.html" class="btn btn-ghost btn-sm">Notification Centre</a>
+          </div>
+          <div class="card-body" id="recent-notifications-list">
+            <div class="loading-state"><span class="spinner"></span></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/dashboard.js"></script>
+</body>
+</html>

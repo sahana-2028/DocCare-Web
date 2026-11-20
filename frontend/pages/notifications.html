@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <div class="page-toolbar">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div class="tabs" id="notif-tabs" style="margin-bottom:0;border-bottom:none;">
+              <button type="button" class="tab-btn active" data-filter="all">All Notifications</button>
+              <button type="button" class="tab-btn" data-filter="unread">Unread Only</button>
+            </div>
+            <span id="notif-unread-pill" class="badge badge-primary">0 unread</span>
+          </div>
+          <button type="button" id="mark-all-read-btn" class="btn btn-secondary btn-sm">
+            <i data-lucide="check-check"></i> Mark All as Read
+          </button>
+        </div>
+
+        <div class="card">
+          <div id="notifications-list"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/notifications.js"></script>
+</body>
+</html>

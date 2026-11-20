@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reminders – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <section class="bento-tiles-grid">
+          <div class="bento-tile tile-blue">
+            <div class="bento-tile-icon"><i data-lucide="clock"></i></div>
+            <div>
+              <div class="bento-tile-label">Pending</div>
+              <div class="bento-tile-value" id="rem-stat-pending">0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-green">
+            <div class="bento-tile-icon"><i data-lucide="check-circle-2"></i></div>
+            <div>
+              <div class="bento-tile-label">Sent</div>
+              <div class="bento-tile-value" id="rem-stat-sent">0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-orange">
+            <div class="bento-tile-icon"><i data-lucide="pause-circle"></i></div>
+            <div>
+              <div class="bento-tile-label">Paused (Under Updation)</div>
+              <div class="bento-tile-value" id="rem-stat-paused">0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-coral">
+            <div class="bento-tile-icon"><i data-lucide="alert-circle"></i></div>
+            <div>
+              <div class="bento-tile-label">Failed / Retrying</div>
+              <div class="bento-tile-value" id="rem-stat-failed">0</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="page-toolbar">
+          <div class="filter-bar">
+            <input type="search" id="rem-search" class="form-control search-field" placeholder="Search reminders...">
+            <select id="rem-filter-status" class="form-select">
+              <option value="">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="sent">Sent</option>
+              <option value="paused">Paused</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <select id="rem-filter-type" class="form-select">
+              <option value="">All Record Types</option>
+              <option value="Document">Document</option>
+              <option value="Bill">Bill</option>
+              <option value="Warranty">Warranty</option>
+              <option value="ServiceRecord">Service Record</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" id="process-due-btn" class="btn btn-secondary">
+              <i data-lucide="play"></i> Check &amp; Send Due Now
+            </button>
+            <button type="button" id="open-add-rem-btn" class="btn btn-primary">
+              <i data-lucide="plus"></i> Custom Reminder
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Reminder</th>
+                  <th>Source</th>
+                  <th>Schedule Interval</th>
+                  <th>Scheduled Date &amp; Time</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="reminders-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Custom Reminder Modal -->
+  <div id="reminder-modal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Create Custom Reminder</h3>
+        <button type="button" class="modal-close" data-close-modal="reminder-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <form id="reminder-form">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="rem-title" class="form-label">Reminder Title <span class="required">*</span></label>
+            <input type="text" id="rem-title" class="form-control" placeholder="e.g. Renew Gym Membership" required>
+          </div>
+          <div class="form-group">
+            <label for="rem-message" class="form-label">Message <span class="required">*</span></label>
+            <textarea id="rem-message" class="form-textarea" placeholder="Details to include in your alert..." required></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="rem-scheduled-date" class="form-label">Scheduled Date &amp; Time <span class="required">*</span></label>
+              <input type="datetime-local" id="rem-scheduled-date" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="rem-channel" class="form-label">Notification Channel</label>
+              <select id="rem-channel" class="form-select">
+                <option value="all">All Enabled Channels</option>
+                <option value="inApp">In-App Only</option>
+                <option value="email">Email Only</option>
+                <option value="sms">SMS Only</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="reminder-modal">Cancel</button>
+          <button type="submit" id="rem-save-btn" class="btn btn-primary"><i data-lucide="alarm-clock-plus"></i> Schedule Reminder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/reminders.js"></script>
+</body>
+</html>

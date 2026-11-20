@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="auth-shell">
+    <header class="auth-topbar">
+      <a href="../index.html" class="brand-mark">
+        <span class="brand-icon"><i data-lucide="file-check-2"></i></span>
+        <span>DocCare</span>
+      </a>
+      <div class="auth-topbar-hint">Already registered? <a href="login.html"><strong>Sign In</strong></a></div>
+    </header>
+
+    <main class="auth-main">
+      <!-- Left: Option 2 Framed Bento Showcase + Mini Feature Tiles -->
+      <section class="auth-bento-frame" aria-hidden="true">
+        <div class="auth-bento-head">
+          <div>
+            <h3>Your Digital Paperwork Hub</h3>
+            <p>Documents, bills, warranties &amp; alerts organized automatically</p>
+          </div>
+          <span class="badge badge-success">Cloud Safe</span>
+        </div>
+
+        <div class="auth-bento-cards-row">
+          <div class="bento-mini-passport">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="vault-doc-cat-pill">Government</span>
+              <span style="font-size:0.74rem;font-weight:700;color:#F4CF74;">Active</span>
+            </div>
+            <div>
+              <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem;">Indian Passport</div>
+              <div style="font-size:0.76rem;color:rgba(255,255,255,0.78);margin-top:2px;">Valid until 2032</div>
+            </div>
+          </div>
+
+          <div class="bento-mini-bill">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.98rem;">Electricity Bill</span>
+              <span class="badge badge-success">Paid</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:10px;">
+              <span style="font-size:0.76rem;color:var(--text-secondary);">Recurring</span>
+              <strong style="font-family:'Plus Jakarta Sans',sans-serif;font-size:1.12rem;">&#8377;1,450</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-mini-warranty">
+          <div>
+            <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.95rem;">MacBook Pro Warranty</div>
+            <div style="font-size:0.77rem;color:rgba(255,255,255,0.88);">AppleCare+ Active &bull; Service history linked</div>
+          </div>
+          <i data-lucide="laptop" style="width:22px;height:22px;"></i>
+        </div>
+
+        <div class="auth-bento-features">
+          <div class="bento-feat-pill feat-blue">
+            <div class="bento-feat-icon icon-blue">OCR</div>
+            <div>
+              <div class="bento-feat-title">Auto Date Scan</div>
+              <div class="bento-feat-sub">Extracts PDF dates</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-green">
+            <div class="bento-feat-icon icon-green">&#8377;</div>
+            <div>
+              <div class="bento-feat-title">Recurring Bills</div>
+              <div class="bento-feat-sub">Auto next due date</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-orange">
+            <div class="bento-feat-icon icon-orange"><i data-lucide="refresh-cw"></i></div>
+            <div>
+              <div class="bento-feat-title">Under Updation</div>
+              <div class="bento-feat-sub">Pause &amp; swap PDFs</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-coral">
+            <div class="bento-feat-icon icon-coral">10d</div>
+            <div>
+              <div class="bento-feat-title">7-Step Alerts</div>
+              <div class="bento-feat-sub">Email &amp; In-App</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Crisp Pure White Registration Card -->
+      <section class="auth-card">
+        <div class="auth-card-header" style="text-align:left;">
+          <h2>Create your account</h2>
+          <p>Set up your private DocCare vault in less than a minute.</p>
+        </div>
+
+        <div id="register-alert" class="hidden"></div>
+
+        <form id="register-form" novalidate>
+          <div class="form-group">
+            <label for="reg-username" class="form-label">Username <span class="required">*</span></label>
+            <input type="text" id="reg-username" class="form-control" placeholder="e.g. sahana_kulkarni" minlength="3" maxlength="30" required autocomplete="username">
+          </div>
+
+          <div class="form-group">
+            <label for="reg-email" class="form-label">Email Address <span class="required">*</span></label>
+            <input type="email" id="reg-email" class="form-control" placeholder="you@example.com" required autocomplete="email">
+          </div>
+
+          <div class="form-group">
+            <label for="reg-phone" class="form-label">Phone Number <span class="required">*</span></label>
+            <div class="phone-input-group">
+              <select id="reg-country-code" class="form-select" aria-label="Country code"></select>
+              <input type="tel" id="reg-phone" class="form-control" placeholder="9876543210" required autocomplete="tel-national">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-password" class="form-label">Password <span class="required">*</span></label>
+            <div class="input-with-action">
+              <input type="password" id="reg-password" class="form-control" placeholder="Create a strong password" minlength="8" required autocomplete="new-password">
+              <button type="button" class="input-action-btn" data-toggle-password="reg-password" aria-label="Toggle password visibility">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+            <div class="strength-meter" id="reg-strength-meter">
+              <div class="strength-bars">
+                <div class="strength-bar"></div>
+                <div class="strength-bar"></div>
+                <div class="strength-bar"></div>
+              </div>
+              <div class="strength-label" id="reg-strength-label">Enter a password (min 8 characters)</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-confirm-password" class="form-label">Confirm Password <span class="required">*</span></label>
+            <div class="input-with-action">
+              <input type="password" id="reg-confirm-password" class="form-control" placeholder="Re-enter your password" minlength="8" required autocomplete="new-password">
+              <button type="button" class="input-action-btn" data-toggle-password="reg-confirm-password" aria-label="Toggle confirm password visibility">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="register-submit-btn" class="btn btn-primary btn-block" style="padding:12px 18px;">
+            <i data-lucide="user-plus"></i> Create Account
+          </button>
+        </form>
+
+        <div class="auth-footer-links">
+          Already have an account? <a href="login.html"><strong>Sign In</strong></a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+</html>

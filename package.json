@@ -1,0 +1,20 @@
+{
+  "name": "doccare-project",
+  "version": "1.0.0",
+  "description": "DocCare - Personal Documents, Bills and Warranty Reminder System",
+  "scripts": {
+    "install:backend": "cd backend && npm install",
+    "start": "cd backend && npm start",
+    "dev": "cd backend && npm run dev",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "doccare",
+    "document-management",
+    "bill-reminder",
+    "warranty-tracker",
+    "minor-project"
+  ],
+  "author": "DocCare Developer",
+  "license": "ISC"
+}

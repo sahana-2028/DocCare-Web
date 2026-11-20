@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bills – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <!-- Bill Summary Bento Tiles -->
+        <section class="bento-tiles-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+          <div class="bento-tile tile-orange">
+            <div class="bento-tile-icon"><i data-lucide="clock"></i></div>
+            <div>
+              <div class="bento-tile-label">Pending Bills</div>
+              <div class="bento-tile-value" id="bills-pending-count">0</div>
+              <div class="bento-tile-sub" id="bills-pending-total">₹0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-coral">
+            <div class="bento-tile-icon"><i data-lucide="alert-triangle"></i></div>
+            <div>
+              <div class="bento-tile-label">Overdue Bills</div>
+              <div class="bento-tile-value" id="bills-overdue-count">0</div>
+              <div class="bento-tile-sub" id="bills-overdue-total">₹0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-green">
+            <div class="bento-tile-icon"><i data-lucide="check-circle-2"></i></div>
+            <div>
+              <div class="bento-tile-label">Paid Bills</div>
+              <div class="bento-tile-value" id="bills-paid-count">0</div>
+              <div class="bento-tile-sub" id="bills-paid-total">₹0</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Status Tabs -->
+        <div class="tabs" id="bill-status-tabs">
+          <button type="button" class="tab-btn active" data-status="">All Bills</button>
+          <button type="button" class="tab-btn" data-status="Pending">Pending</button>
+          <button type="button" class="tab-btn" data-status="Overdue">Overdue</button>
+          <button type="button" class="tab-btn" data-status="Paid">Paid</button>
+        </div>
+
+        <div class="page-toolbar">
+          <div class="filter-bar">
+            <input type="search" id="bill-search" class="form-control search-field" placeholder="Search bills by name or category...">
+            <select id="bill-filter-category" class="form-select">
+              <option value="">All Categories</option>
+              <option value="Electricity">Electricity</option>
+              <option value="Water">Water</option>
+              <option value="Internet & Phone">Internet &amp; Phone</option>
+              <option value="Rent / Mortgage">Rent / Mortgage</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Insurance">Insurance</option>
+              <option value="Subscription">Subscription</option>
+              <option value="Healthcare">Healthcare</option>
+              <option value="Gas">Gas</option>
+              <option value="Others">Others</option>
+            </select>
+            <select id="bill-sort" class="form-select">
+              <option value="dueDate:asc">Due Date (Earliest)</option>
+              <option value="dueDate:desc">Due Date (Latest)</option>
+              <option value="amount:desc">Amount (High to Low)</option>
+              <option value="amount:asc">Amount (Low to High)</option>
+            </select>
+          </div>
+          <button type="button" id="open-add-bill-btn" class="btn btn-primary">
+            <i data-lucide="plus"></i> Add Bill
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Bill</th>
+                  <th>Category</th>
+                  <th>Amount</th>
+                  <th>Due / Paid Date</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="bills-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add / Edit Bill Modal -->
+  <div id="bill-modal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="bill-modal-title">Add New Bill</h3>
+        <button type="button" class="modal-close" data-close-modal="bill-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <form id="bill-form">
+        <div class="modal-body">
+          <input type="hidden" id="bill-id">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="bill-name" class="form-label">Bill Name <span class="required">*</span></label>
+              <input type="text" id="bill-name" class="form-control" placeholder="e.g. BESCOM Electricity Bill" required>
+            </div>
+            <div class="form-group">
+              <label for="bill-category" class="form-label">Category <span class="required">*</span></label>
+              <select id="bill-category" class="form-select" required>
+                <option value="Electricity">Electricity</option>
+                <option value="Water">Water</option>
+                <option value="Internet & Phone">Internet &amp; Phone</option>
+                <option value="Rent / Mortgage">Rent / Mortgage</option>
+                <option value="Credit Card">Credit Card</option>
+                <option value="Insurance">Insurance</option>
+                <option value="Subscription">Subscription</option>
+                <option value="Healthcare">Healthcare</option>
+                <option value="Gas">Gas</option>
+                <option value="Others">Others</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="bill-amount" class="form-label">Amount (INR) <span class="required">*</span></label>
+              <input type="number" id="bill-amount" class="form-control" step="0.01" min="0" placeholder="1250" required>
+            </div>
+            <div class="form-group">
+              <label for="bill-due-date" class="form-label">Due Date <span class="required">*</span></label>
+              <input type="date" id="bill-due-date" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="toggle-row" style="padding:8px 0 14px;">
+            <div class="toggle-info">
+              <h4>Recurring Bill</h4>
+              <p>Automatically schedules the next cycle when marked paid.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="bill-recurring">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div id="bill-frequency-wrap" class="form-group hidden">
+            <label for="bill-frequency" class="form-label">Recurrence Frequency</label>
+            <select id="bill-frequency" class="form-select">
+              <option value="Weekly">Weekly</option>
+              <option value="Monthly" selected>Monthly</option>
+              <option value="Quarterly">Quarterly</option>
+              <option value="Yearly">Yearly</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bill-description" class="form-label">Notes / Consumer Number</label>
+            <textarea id="bill-description" class="form-textarea" placeholder="Account number, payment portal, or notes..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="bill-file-input" class="form-label">Optional Bill / Receipt PDF (max 200 MB)</label>
+            <input type="file" id="bill-file-input" accept=".pdf,application/pdf" class="form-control">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="bill-modal">Cancel</button>
+          <button type="submit" id="bill-save-btn" class="btn btn-primary"><i data-lucide="save"></i> Save Bill</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/bills.js"></script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="auth-shell">
+    <header class="auth-topbar">
+      <a href="../index.html" class="brand-mark">
+        <span class="brand-icon"><i data-lucide="file-check-2"></i></span>
+        <span>DocCare</span>
+      </a>
+      <div class="auth-topbar-hint">New here? <a href="register.html"><strong>Create Account</strong></a></div>
+    </header>
+
+    <main class="auth-main">
+      <!-- Left: Option 2 Framed Bento Showcase + Mini Feature Tiles -->
+      <section class="auth-bento-frame" aria-hidden="true">
+        <div class="auth-bento-head">
+          <div>
+            <h3>Your Digital Paperwork Hub</h3>
+            <p>Welcome back — everything is synced &amp; protected</p>
+          </div>
+          <span class="badge badge-success">Cloud Safe</span>
+        </div>
+
+        <div class="auth-bento-cards-row">
+          <div class="bento-mini-passport">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="vault-doc-cat-pill">Government</span>
+              <span style="font-size:0.74rem;font-weight:700;color:#F4CF74;">Active</span>
+            </div>
+            <div>
+              <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem;">Indian Passport</div>
+              <div style="font-size:0.76rem;color:rgba(255,255,255,0.78);margin-top:2px;">Valid until 2032</div>
+            </div>
+          </div>
+
+          <div class="bento-mini-bill">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.98rem;">Electricity Bill</span>
+              <span class="badge badge-success">Paid</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:10px;">
+              <span style="font-size:0.76rem;color:var(--text-secondary);">Recurring</span>
+              <strong style="font-family:'Plus Jakarta Sans',sans-serif;font-size:1.12rem;">&#8377;1,450</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-mini-warranty">
+          <div>
+            <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.95rem;">MacBook Pro Warranty</div>
+            <div style="font-size:0.77rem;color:rgba(255,255,255,0.88);">AppleCare+ Active &bull; Protected</div>
+          </div>
+          <i data-lucide="laptop" style="width:22px;height:22px;"></i>
+        </div>
+
+        <div class="auth-bento-features">
+          <div class="bento-feat-pill feat-blue">
+            <div class="bento-feat-icon icon-blue">OCR</div>
+            <div>
+              <div class="bento-feat-title">Auto Date Scan</div>
+              <div class="bento-feat-sub">Extracts PDF dates</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-green">
+            <div class="bento-feat-icon icon-green">&#8377;</div>
+            <div>
+              <div class="bento-feat-title">Recurring Bills</div>
+              <div class="bento-feat-sub">Auto next due date</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-orange">
+            <div class="bento-feat-icon icon-orange"><i data-lucide="refresh-cw"></i></div>
+            <div>
+              <div class="bento-feat-title">Under Updation</div>
+              <div class="bento-feat-sub">Pause &amp; swap PDFs</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-coral">
+            <div class="bento-feat-icon icon-coral">10d</div>
+            <div>
+              <div class="bento-feat-title">7-Step Alerts</div>
+              <div class="bento-feat-sub">Email &amp; In-App</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Crisp Pure White Login Card -->
+      <section class="auth-card">
+        <div class="auth-card-header" style="text-align:left;">
+          <h2>Sign in to DocCare</h2>
+          <p>Enter your registered email address or phone number.</p>
+        </div>
+
+        <div id="login-alert" class="hidden"></div>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label for="login-identifier" class="form-label">Email or Phone Number <span class="required">*</span></label>
+            <input type="text" id="login-identifier" class="form-control" placeholder="you@example.com or +919876543210" required autocomplete="username">
+          </div>
+
+          <div class="form-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label for="login-password" class="form-label" style="margin:0;">Password <span class="required">*</span></label>
+              <a href="forgot-password.html" style="font-size:0.82rem;font-weight:600;">Forgot password?</a>
+            </div>
+            <div class="input-with-action">
+              <input type="password" id="login-password" class="form-control" placeholder="Enter your password" required autocomplete="current-password">
+              <button type="button" class="input-action-btn" data-toggle-password="login-password" aria-label="Toggle password visibility">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block" style="padding:12px 18px;">
+            <i data-lucide="log-in"></i> Sign In
+          </button>
+        </form>
+
+        <div class="auth-footer-links">
+          New to DocCare? <a href="register.html"><strong>Create an Account</strong></a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+</html>

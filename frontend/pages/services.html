@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Service Records – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <section class="bento-tiles-grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 280px));">
+          <div class="bento-tile tile-blue">
+            <div class="bento-tile-icon"><i data-lucide="wrench"></i></div>
+            <div>
+              <div class="bento-tile-label">Total Service Visits</div>
+              <div class="bento-tile-value" id="services-total-count">0</div>
+            </div>
+          </div>
+          <div class="bento-tile tile-indigo">
+            <div class="bento-tile-icon"><i data-lucide="indian-rupee"></i></div>
+            <div>
+              <div class="bento-tile-label">Total Maintenance Spend</div>
+              <div class="bento-tile-value" id="services-total-spent">₹0</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="page-toolbar">
+          <div class="filter-bar">
+            <input type="search" id="service-search" class="form-control search-field" placeholder="Search by product, service centre, or notes...">
+            <select id="service-filter-next" class="form-select">
+              <option value="">All Records</option>
+              <option value="true">Has Next Service Date</option>
+            </select>
+          </div>
+          <button type="button" id="open-add-service-btn" class="btn btn-primary">
+            <i data-lucide="plus"></i> Add Service Record
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product &amp; Service Work</th>
+                  <th>Service Centre</th>
+                  <th>Service Date</th>
+                  <th>Amount Paid</th>
+                  <th>Next Service</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="services-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add / Edit Service Record Modal -->
+  <div id="service-modal" class="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="service-modal-title">Add Service Record</h3>
+        <button type="button" class="modal-close" data-close-modal="service-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <form id="service-form">
+        <div class="modal-body">
+          <input type="hidden" id="service-id">
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="service-product" class="form-label">Product Name <span class="required">*</span></label>
+              <input type="text" id="service-product" class="form-control" placeholder="e.g. Honda Activa / Daikin AC" required>
+            </div>
+            <div class="form-group">
+              <label for="service-warranty-id" class="form-label">Link to Warranty (Optional)</label>
+              <select id="service-warranty-id" class="form-select">
+                <option value="">None (Standalone Service)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="service-date" class="form-label">Service Date <span class="required">*</span></label>
+              <input type="date" id="service-date" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="service-next-date" class="form-label">Next Service Date (Optional)</label>
+              <input type="date" id="service-next-date" class="form-control">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="service-centre" class="form-label">Service Centre <span class="required">*</span></label>
+              <input type="text" id="service-centre" class="form-control" placeholder="e.g. Authorized Service Hub" required>
+            </div>
+            <div class="form-group">
+              <label for="service-amount" class="form-label">Amount Paid (INR)</label>
+              <input type="number" id="service-amount" class="form-control" min="0" step="0.01" value="0">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="service-description" class="form-label">Service Description <span class="required">*</span></label>
+            <textarea id="service-description" class="form-textarea" placeholder="Parts replaced, filter cleaned, battery tested..." required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="service-file-input" class="form-label">Optional Service Invoice PDF</label>
+            <input type="file" id="service-file-input" accept=".pdf,application/pdf" class="form-control">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="service-modal">Cancel</button>
+          <button type="submit" id="service-save-btn" class="btn btn-primary"><i data-lucide="save"></i> Save Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/services.js"></script>
+</body>
+</html>

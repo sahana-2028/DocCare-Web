@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <!-- Profile Overview Card -->
+        <div class="card" style="margin-bottom:22px;">
+          <div class="card-body" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+            <div id="profile-avatar" class="user-avatar" style="width:68px;height:68px;font-size:1.5rem;border-radius:18px;">DC</div>
+            <div style="flex:1;min-width:220px;">
+              <h2 id="profile-display-name" style="font-size:1.35rem;margin-bottom:4px;">Loading...</h2>
+              <div style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:8px;">
+                <span id="profile-display-email"></span> &bull; <span id="profile-display-phone"></span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <span id="profile-email-badge"></span>
+                <span id="profile-phone-badge"></span>
+              </div>
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-secondary);text-align:right;">
+              <div>Joined: <strong id="profile-created-at">—</strong></div>
+              <div>Last Login: <strong id="profile-last-login">—</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <!-- Edit Username -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="user-pen"></i> Edit Username</h3>
+            </div>
+            <div class="card-body">
+              <form id="username-form">
+                <div class="form-group">
+                  <label for="edit-username" class="form-label">Username</label>
+                  <input type="text" id="edit-username" class="form-control" minlength="3" maxlength="30" required>
+                </div>
+                <button type="submit" id="save-username-btn" class="btn btn-primary">
+                  <i data-lucide="save"></i> Update Username
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Change Password -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="key-round"></i> Change Password</h3>
+            </div>
+            <div class="card-body">
+              <form id="change-password-form">
+                <div class="form-group">
+                  <label for="current-password" class="form-label">Current Password</label>
+                  <input type="password" id="current-password" class="form-control" required>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="new-password" class="form-label">New Password</label>
+                    <input type="password" id="new-password" class="form-control" minlength="8" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="confirm-new-password" class="form-label">Confirm Password</label>
+                    <input type="password" id="confirm-new-password" class="form-control" minlength="8" required>
+                  </div>
+                </div>
+                <button type="submit" id="change-password-btn" class="btn btn-primary">
+                  <i data-lucide="lock"></i> Update Password
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Change Email with OTP Verification -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="mail"></i> Change Email (OTP Verified)</h3>
+            </div>
+            <div class="card-body">
+              <form id="change-email-form">
+                <div class="form-group">
+                  <label for="new-email-input" class="form-label">New Email Address</label>
+                  <input type="email" id="new-email-input" class="form-control" placeholder="new-email@example.com" required>
+                </div>
+                <button type="submit" id="send-email-otp-btn" class="btn btn-secondary">
+                  <i data-lucide="send"></i> Send Verification OTP
+                </button>
+              </form>
+
+              <div id="verify-email-change-box" class="hidden" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+                <div class="form-group">
+                  <label for="email-change-otp" class="form-label">Enter 6-Digit Email OTP</label>
+                  <input type="text" id="email-change-otp" class="form-control otp-input" maxlength="6" placeholder="000000">
+                </div>
+                <button type="button" id="verify-email-change-btn" class="btn btn-primary btn-sm">
+                  Verify &amp; Save Email
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Change Phone with OTP Verification -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="smartphone"></i> Change Phone (OTP Verified)</h3>
+            </div>
+            <div class="card-body">
+              <form id="change-phone-form">
+                <div class="form-group">
+                  <label for="new-phone-input" class="form-label">New Phone Number</label>
+                  <div class="phone-input-group">
+                    <select id="change-phone-code" class="form-select"></select>
+                    <input type="tel" id="new-phone-input" class="form-control" placeholder="9876543210" required>
+                  </div>
+                </div>
+                <button type="submit" id="send-phone-otp-btn" class="btn btn-secondary">
+                  <i data-lucide="send"></i> Send SMS OTP
+                </button>
+              </form>
+
+              <div id="verify-phone-change-box" class="hidden" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+                <div class="form-group">
+                  <label for="phone-change-otp" class="form-label">Enter 6-Digit SMS OTP</label>
+                  <input type="text" id="phone-change-otp" class="form-control otp-input" maxlength="6" placeholder="000000">
+                </div>
+                <button type="button" id="verify-phone-change-btn" class="btn btn-primary btn-sm">
+                  Verify &amp; Save Phone
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/profile.js"></script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DocCare – Personal Documents, Bills &amp; Warranty Reminder System</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="landing">
+  <div class="landing-page">
+    <!-- Top Sticky Navigation -->
+    <header class="landing-nav">
+      <div class="landing-nav-inner">
+        <a href="index.html" class="brand-mark">
+          <span class="brand-icon"><i data-lucide="file-check-2"></i></span>
+          <span>DocCare</span>
+        </a>
+
+        <nav class="landing-nav-links" aria-label="Landing Navigation">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How It Works</a>
+          <a href="#security">Security</a>
+        </nav>
+
+        <div class="landing-nav-actions" id="landing-nav-actions">
+          <a href="pages/login.html" class="btn btn-outline btn-sm">Sign In</a>
+          <a href="pages/register.html" class="btn btn-primary btn-sm">Create Free Account</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Hero Section -->
+    <main class="landing-container">
+      <section class="landing-hero">
+        <div>
+          <div class="landing-eyebrow">
+            <i data-lucide="sparkles" style="width:15px;height:15px;"></i>
+            <span>Personal Documents, Bills &amp; Warranty Reminder System</span>
+          </div>
+          <h1>One calm, secure vault for every document that matters.</h1>
+          <p class="hero-lead">
+            Store important PDFs safely on Cloudinary (up to 200 MB), auto-extract dates with OCR, manage recurring bills and warranties, pause reminders during renewals, and receive automated 10-day alerts even when offline.
+          </p>
+
+          <div class="landing-cta-row">
+            <a href="pages/register.html" class="btn btn-primary" style="padding:13px 24px;font-size:0.96rem;">
+              <i data-lucide="user-plus"></i> Create Free Account
+            </a>
+            <a href="pages/login.html" class="btn btn-outline" style="padding:13px 22px;font-size:0.96rem;">
+              <i data-lucide="log-in"></i> Sign In to My Vault
+            </a>
+            <button type="button" id="open-welcome-popup-btn" class="btn btn-ghost" style="padding:13px 16px;">
+              Quick Start
+            </button>
+          </div>
+
+          <div class="landing-trust-strip">
+            <span><i data-lucide="check-circle-2"></i> Two-Step OTP Security</span>
+            <span><i data-lucide="check-circle-2"></i> Cloud PDF Vault (200 MB)</span>
+            <span><i data-lucide="check-circle-2"></i> Automated 7-Step Reminders</span>
+          </div>
+        </div>
+
+        <!-- Right: Tactile Apple-Wallet Stacked Deck -->
+        <div class="wallet-showcase" style="display:flex;">
+          <div class="wallet-stack">
+            <div class="wcard wcard-passport">
+              <div class="wcard-passport-top">
+                <div>
+                  <div class="wcard-passport-title">Indian Passport</div>
+                  <div class="wcard-passport-sub">Government ID &bull; Verified PDF</div>
+                </div>
+                <div class="wcard-emblem"><i data-lucide="shield-check"></i></div>
+              </div>
+              <div class="wcard-passport-foot">
+                <span>Valid until 2032</span>
+                <span>Active</span>
+              </div>
+            </div>
+
+            <div class="wcard wcard-bill">
+              <div class="wcard-bill-head">
+                <div>
+                  <div class="wcard-bill-title">Electricity Bill</div>
+                  <div class="wcard-bill-status">Paid</div>
+                </div>
+                <div class="wcard-check-circle"><i data-lucide="check"></i></div>
+              </div>
+              <div class="wcard-bill-foot">
+                <span>Monthly Utility &bull; Next cycle auto-set</span>
+                <span class="wcard-bill-amount">&#8377;1,450</span>
+              </div>
+            </div>
+
+            <div class="wcard wcard-warranty">
+              <div>
+                <div class="wcard-warranty-title">MacBook Pro Warranty</div>
+                <div class="wcard-warranty-sub">AppleCare+ Active &bull; Covered</div>
+              </div>
+              <i data-lucide="laptop" style="width:24px;height:24px;opacity:0.9;"></i>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 Apple Bento Feature Tiles -->
+      <section id="features" class="landing-section">
+        <div class="landing-section-head">
+          <h2>Everything organized in four colorful workspaces</h2>
+          <p>Built cleanly for personal documents, utility bills, product warranties, service history, and automated alerts.</p>
+        </div>
+
+        <div class="bento-tiles-grid">
+          <div class="bento-tile tile-blue">
+            <div class="bento-tile-icon"><i data-lucide="file-text"></i></div>
+            <div>
+              <div class="bento-tile-label">Cloud PDF Vault</div>
+              <div class="bento-tile-sub" style="font-size:0.84rem;margin-top:6px;">
+                Upload PDFs up to 200 MB with OCR date scanning, inline preview, <strong>Under Updation</strong> pause mode, and version replacement.
+              </div>
+            </div>
+          </div>
+
+          <div class="bento-tile tile-green">
+            <div class="bento-tile-icon"><i data-lucide="receipt"></i></div>
+            <div>
+              <div class="bento-tile-label">Smart Bill Tracker</div>
+              <div class="bento-tile-sub" style="font-size:0.84rem;margin-top:6px;">
+                Track Pending, Overdue &amp; Paid bills with automatic weekly, monthly, quarterly, or yearly cycle scheduling.
+              </div>
+            </div>
+          </div>
+
+          <div class="bento-tile tile-orange">
+            <div class="bento-tile-icon"><i data-lucide="shield-check"></i></div>
+            <div>
+              <div class="bento-tile-label">Warranties &amp; Services</div>
+              <div class="bento-tile-sub" style="font-size:0.84rem;margin-top:6px;">
+                Keep product invoices, active warranty periods, and linked maintenance logs ready whenever you need a claim.
+              </div>
+            </div>
+          </div>
+
+          <div class="bento-tile tile-coral">
+            <div class="bento-tile-icon"><i data-lucide="alarm-clock"></i></div>
+            <div>
+              <div class="bento-tile-label">7-Step Reminders</div>
+              <div class="bento-tile-sub" style="font-size:0.84rem;margin-top:6px;">
+                Persistent MongoDB reminders sent 10, 7, 5, 3, 2, 1 days before and on due dates — even when logged out.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works -->
+      <section id="how-it-works" class="landing-section">
+        <div class="landing-section-head">
+          <h2>Get started in 3 effortless steps</h2>
+          <p>From account creation to automated expiry alerts in less than two minutes.</p>
+        </div>
+
+        <div class="landing-steps-grid">
+          <div class="landing-step-card">
+            <div class="landing-step-num">1</div>
+            <h3>Create &amp; Verify Your Account</h3>
+            <p>Sign up with your email and phone number (+91 default), protected by strong bcrypt hashing and a 6-digit verification OTP.</p>
+          </div>
+          <div class="landing-step-card">
+            <div class="landing-step-num">2</div>
+            <h3>Upload PDFs, Bills &amp; Warranties</h3>
+            <p>Drop any PDF to scan issue/expiry dates with OCR, attach invoices, or set recurring utility bills effortlessly.</p>
+          </div>
+          <div class="landing-step-card">
+            <div class="landing-step-num">3</div>
+            <h3>Relax While DocCare Tracks Dates</h3>
+            <p>Receive timely Email &amp; In-App notifications ahead of every deadline, and pause alerts anytime using Under Updation.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Security Callout -->
+      <section id="security" class="landing-section" style="padding-top:10px;">
+        <div class="card">
+          <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px;padding:28px 30px;">
+            <div style="max-width:640px;">
+              <h3 style="font-size:1.25rem;margin-bottom:6px;">Private by design. Built for Web &amp; Flutter Android.</h3>
+              <p style="font-size:0.9rem;color:var(--text-secondary);">
+                Every record is strictly isolated per user account in MongoDB Atlas, PDFs are stored persistently on Cloudinary, OTPs are hashed with attempt limits, and sessions use HttpOnly cookies plus Bearer JWT tokens.
+              </p>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <a href="pages/register.html" class="btn btn-primary">Create Account</a>
+              <a href="pages/login.html" class="btn btn-outline">Sign In</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="landing-footer">
+      <strong>DocCare</strong> &bull; Personal Documents, Bills and Warranty Reminder System
+    </footer>
+  </div>
+
+  <!-- Opening Welcome Popup Modal (Opens automatically for first-time visitors, dismissible to explore page) -->
+  <div id="welcome-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title">
+    <div class="modal modal-sm">
+      <div style="display:flex;justify-content:flex-end;padding:12px 14px 0;">
+        <button type="button" id="close-welcome-modal-btn" class="modal-close" aria-label="Explore page first">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="welcome-popup-card" style="padding-top:4px;">
+        <div class="welcome-popup-icon"><i data-lucide="file-check-2"></i></div>
+        <h2 id="welcome-modal-title">Welcome to DocCare</h2>
+        <p>Your private vault for personal PDF documents, bills, warranties &amp; automated reminders.</p>
+
+        <div class="welcome-popup-pills">
+          <div class="welcome-popup-pill">Cloud PDFs</div>
+          <div class="welcome-popup-pill">10-Day Alerts</div>
+          <div class="welcome-popup-pill">2-Step OTP</div>
+        </div>
+
+        <div class="welcome-popup-actions">
+          <a href="pages/register.html" class="btn btn-primary btn-block" style="padding:12px 18px;">
+            <i data-lucide="user-plus"></i> Create New Account
+          </a>
+          <a href="pages/login.html" class="btn btn-outline btn-block" style="padding:12px 18px;">
+            <i data-lucide="log-in"></i> Sign In to My Vault
+          </a>
+          <button type="button" id="explore-landing-btn" class="btn btn-ghost btn-sm" style="margin-top:4px;">
+            Explore Features First &rarr;
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

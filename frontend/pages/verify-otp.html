@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify OTP – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="auth-shell">
+    <header class="auth-topbar">
+      <a href="../index.html" class="brand-mark">
+        <span class="brand-icon"><i data-lucide="file-check-2"></i></span>
+        <span>DocCare</span>
+      </a>
+      <div class="auth-topbar-hint">Protected with Two-Step OTP Security</div>
+    </header>
+
+    <main class="auth-main">
+      <!-- Left: Option 2 Framed Bento Showcase + Mini Feature Tiles -->
+      <section class="auth-bento-frame" aria-hidden="true">
+        <div class="auth-bento-head">
+          <div>
+            <h3>Two-Step Vault Protection</h3>
+            <p>Hashed 6-digit OTP &bull; 10-minute expiry &bull; Replay protected</p>
+          </div>
+          <span class="badge badge-success">Verified</span>
+        </div>
+
+        <div class="auth-bento-cards-row">
+          <div class="bento-mini-passport">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="vault-doc-cat-pill">Government</span>
+              <span style="font-size:0.74rem;font-weight:700;color:#F4CF74;">Active</span>
+            </div>
+            <div>
+              <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem;">Indian Passport</div>
+              <div style="font-size:0.76rem;color:rgba(255,255,255,0.78);margin-top:2px;">Valid until 2032</div>
+            </div>
+          </div>
+
+          <div class="bento-mini-bill">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.98rem;">Electricity Bill</span>
+              <span class="badge badge-success">Paid</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:10px;">
+              <span style="font-size:0.76rem;color:var(--text-secondary);">Recurring</span>
+              <strong style="font-family:'Plus Jakarta Sans',sans-serif;font-size:1.12rem;">&#8377;1,450</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-mini-warranty">
+          <div>
+            <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:0.95rem;">MacBook Pro Warranty</div>
+            <div style="font-size:0.77rem;color:rgba(255,255,255,0.88);">AppleCare+ Active &bull; Protected</div>
+          </div>
+          <i data-lucide="laptop" style="width:22px;height:22px;"></i>
+        </div>
+
+        <div class="auth-bento-features">
+          <div class="bento-feat-pill feat-blue">
+            <div class="bento-feat-icon icon-blue"><i data-lucide="shield-check"></i></div>
+            <div>
+              <div class="bento-feat-title">Hashed OTPs</div>
+              <div class="bento-feat-sub">Never stored plain</div>
+            </div>
+          </div>
+          <div class="bento-feat-pill feat-green">
+            <div class="bento-feat-icon icon-green"><i data-lucide="lock"></i></div>
+            <div>
+              <div class="bento-feat-title">Isolated Data</div>
+              <div class="bento-feat-sub">Private user vault</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Crisp Elevated 6-Box OTP Card -->
+      <section class="auth-card">
+        <div class="auth-card-header">
+          <h2 id="otp-title">Verify Your Email Address</h2>
+          <p id="otp-subtitle">Enter the 6-digit code sent to your email</p>
+          <div id="otp-email-pill" class="auth-email-pill hidden"></div>
+        </div>
+
+        <div id="otp-delivery-notice" class="hidden"></div>
+        <div id="otp-alert" class="hidden"></div>
+
+        <form id="verify-otp-form" novalidate>
+          <input type="hidden" id="otp-type" value="email_verification">
+          <input type="hidden" id="otp-code" value="">
+
+          <div class="form-group" id="otp-identifier-group">
+            <label for="otp-identifier" class="form-label">Account Email or Phone <span class="required">*</span></label>
+            <input type="text" id="otp-identifier" class="form-control" placeholder="you@example.com" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" style="text-align:center;">6-Digit Verification Code</label>
+            <div class="otp-digits-grid" id="otp-digits-grid" aria-label="6-digit OTP code">
+              <input type="text" class="otp-digit-box" maxlength="6" inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1">
+              <input type="text" class="otp-digit-box" maxlength="1" inputmode="numeric" aria-label="Digit 2">
+              <input type="text" class="otp-digit-box" maxlength="1" inputmode="numeric" aria-label="Digit 3">
+              <input type="text" class="otp-digit-box" maxlength="1" inputmode="numeric" aria-label="Digit 4">
+              <input type="text" class="otp-digit-box" maxlength="1" inputmode="numeric" aria-label="Digit 5">
+              <input type="text" class="otp-digit-box" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+            </div>
+            <div class="form-hint" style="text-align:center;">Tip: You can paste all 6 digits directly into the first box.</div>
+          </div>
+
+          <button type="submit" id="otp-submit-btn" class="btn btn-primary btn-block" style="padding:12px 18px;font-size:0.96rem;">
+            Verify Code
+          </button>
+
+          <button type="button" id="resend-otp-btn" class="btn btn-ghost btn-block" style="margin-top:8px;">
+            <i data-lucide="rotate-cw"></i> Resend OTP
+          </button>
+        </form>
+
+        <div class="auth-footer-links">
+          <a href="login.html">Back to Sign In</a> &bull; <a href="register.html">Create Account</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+</html>
