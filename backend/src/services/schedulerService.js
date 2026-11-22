@@ -65,7 +65,7 @@ function startScheduler() {
 
   if (scheduledTask) return scheduledTask;
 
-  scheduledTask = cron.schedule('*/5 * * * *', async () => {
+  scheduledTask = cron.schedule('* * * * *', async () => {
     try {
       const result = await runScheduledMaintenance();
       if (result.reminderSummary.sent > 0 || result.reminderSummary.failed > 0) {
@@ -76,7 +76,7 @@ function startScheduler() {
     }
   });
 
-  console.log('Reminder background scheduler active (runs every 5 minutes).');
+  console.log('Reminder background scheduler active (runs every 1 minute).');
   return scheduledTask;
 }
 

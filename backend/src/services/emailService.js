@@ -9,28 +9,23 @@ const {
 
 function buildEmailHtml({ title, bodyHtml, highlightCode = null, footerNote = '' }) {
   const codeBlock = highlightCode
-    ? `<div style="margin:24px 0;padding:18px;background:#EFF6FF;border:1px dashed #007AFF;border-radius:12px;text-align:center;">
-         <div style="font-size:12px;color:#64748B;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Verification Code</div>
-         <div style="font-size:32px;font-weight:700;letter-spacing:6px;color:#0F172A;">${highlightCode}</div>
+    ? `<div style="margin:20px 0;padding:16px 20px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;text-align:center;">
+         <div style="font-size:11px;color:#64748B;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Verification Code</div>
+         <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0F172A;">${highlightCode}</div>
        </div>`
     : '';
 
   return `
-  <div style="font-family:Inter,Segoe UI,Arial,sans-serif;background:#F4F8FC;padding:28px 16px;color:#0F172A;">
-    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;">
-      <div style="background:#007AFF;padding:22px 28px;color:#FFFFFF;">
-        <div style="font-size:20px;font-weight:700;letter-spacing:0.3px;">DocCare</div>
-        <div style="font-size:12px;opacity:0.9;margin-top:4px;">Personal Documents, Bills &amp; Warranty Reminder System</div>
-      </div>
-      <div style="padding:28px;">
-        <h2 style="margin:0 0 12px;font-size:18px;color:#0F172A;">${title}</h2>
-        <div style="font-size:14px;line-height:1.65;color:#334155;">${bodyHtml}</div>
-        ${codeBlock}
-        ${footerNote ? `<p style="font-size:12px;color:#64748B;margin-top:20px;">${footerNote}</p>` : ''}
-      </div>
-      <div style="background:#F8FAFC;padding:14px 28px;font-size:12px;color:#64748B;border-top:1px solid #E2E8F0;">
-        This is an automated message from DocCare. Please do not share OTP codes with anyone.
-      </div>
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:540px;margin:0 auto;padding:24px 16px;color:#1E293B;line-height:1.6;">
+    <div style="padding-bottom:14px;margin-bottom:20px;border-bottom:1px solid #E2E8F0;">
+      <span style="font-size:18px;font-weight:700;color:#007AFF;letter-spacing:-0.2px;">DocCare</span>
+    </div>
+    <h2 style="margin:0 0 12px;font-size:17px;font-weight:600;color:#0F172A;">${title}</h2>
+    <div style="font-size:14px;color:#334155;">${bodyHtml}</div>
+    ${codeBlock}
+    ${footerNote ? `<p style="font-size:13px;color:#64748B;margin-top:18px;">${footerNote}</p>` : ''}
+    <div style="margin-top:26px;padding-top:14px;border-top:1px solid #E2E8F0;font-size:12px;color:#94A3B8;">
+      DocCare &middot; Personal Documents, Bills &amp; Warranty Vault
     </div>
   </div>`;
 }
@@ -156,26 +151,26 @@ async function sendEmail({ to, subject, text, html }) {
 }
 
 async function sendOtpEmail({ to, username, otp, purposeLabel, ttlMinutes = 10 }) {
-  const subject = `DocCare: Your ${purposeLabel} OTP Code`;
-  const text = `Hi ${username || 'User'},\n\nYour DocCare ${purposeLabel} verification code is: ${otp}\nThis code expires in ${ttlMinutes} minutes.\nIf you did not request this, please ignore this email.`;
+  const subject = `DocCare - ${purposeLabel} Code`;
+  const text = `Hi ${username || 'there'},\n\nYour DocCare ${purposeLabel} verification code is: ${otp}\n\nThis code is valid for ${ttlMinutes} minutes. Please do not share it with anyone.\n\nIf you did not request this code, you can safely ignore this email.`;
   const html = buildEmailHtml({
-    title: `${purposeLabel} Verification`,
-    bodyHtml: `<p>Hi <strong>${username || 'User'}</strong>,</p>
-      <p>Use the 6-digit One-Time Password (OTP) below to complete your <strong>${purposeLabel}</strong> on DocCare:</p>`,
+    title: `${purposeLabel}`,
+    bodyHtml: `<p>Hi ${username || 'there'},</p>
+      <p>Use this 6-digit code to complete your ${purposeLabel.toLowerCase()} on DocCare:</p>`,
     highlightCode: otp,
-    footerNote: `This code is valid for ${ttlMinutes} minutes and can only be used once.`,
+    footerNote: `This code expires in ${ttlMinutes} minutes and can only be used once. Please do not share it with anyone.`,
   });
 
   return sendEmail({ to, subject, text, html });
 }
 
 async function sendReminderEmail({ to, username, title, message }) {
-  const subject = `DocCare Reminder: ${title}`;
-  const text = `Hi ${username || 'User'},\n\n${title}\n${message}\n\nLog in to DocCare to view or manage this item.`;
+  const subject = `Reminder: ${title}`;
+  const text = `Hi ${username || 'there'},\n\n${title}\n${message}\n\nYou can review or update this record anytime in your DocCare vault.`;
   const html = buildEmailHtml({
     title,
-    bodyHtml: `<p>Hi <strong>${username || 'User'}</strong>,</p><p>${message}</p>`,
-    footerNote: 'You can manage your reminder notification preferences anytime in DocCare Settings.',
+    bodyHtml: `<p>Hi ${username || 'there'},</p><p>${message}</p>`,
+    footerNote: 'You can review this item or adjust your reminder settings anytime in your DocCare account.',
   });
 
   return sendEmail({ to, subject, text, html });

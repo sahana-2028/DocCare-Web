@@ -3,7 +3,7 @@ const AppError = require('../utils/AppError');
 const { sendSuccess, sendCreated } = require('../utils/apiResponse');
 const { assertValid } = require('../middleware/validateMiddleware');
 const { validateReminderInput } = require('../validators/reminderValidator');
-const { buildIdempotencyKey } = require('../services/reminderService');
+const { buildIdempotencyKey, processDueReminders } = require('../services/reminderService');
 const { runScheduledMaintenance } = require('../services/schedulerService');
 
 /**
@@ -37,6 +37,15 @@ async function createReminder(req, res, next) {
       notificationChannel: data.notificationChannel || 'all',
       deliveryStatus: 'pending',
     });
+
+    // If custom reminder is already due right now, dispatch immediately in background
+    if (new Date(reminder.scheduledDate) <= new Date() && process.env.NODE_ENV !== 'test') {
+      setImmediate(() => {
+        processDueReminders({ userId: req.user._id }).catch((err) => {
+          console.error('[DocCare Immediate Custom Reminder Error]:', err.message);
+        });
+      });
+    }
 
     return sendCreated(res, {
       message: 'Reminder scheduled successfully.',

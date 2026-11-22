@@ -177,6 +177,21 @@ async function scheduleRecordReminders({
     }
   }
 
+  // If any newly scheduled reminder is already due right now (e.g., expires today or tomorrow),
+  // dispatch it immediately in the background so users receive alerts within seconds instead of waiting.
+  const hasImmediatelyDue =
+    initialStatus === 'pending' &&
+    createdOrExisting.some(
+      (r) => r.deliveryStatus === 'pending' && new Date(r.scheduledDate) <= new Date()
+    );
+  if (hasImmediatelyDue && process.env.NODE_ENV !== 'test') {
+    setImmediate(() => {
+      processDueReminders({ userId: user._id }).catch((err) => {
+        console.error('[DocCare Immediate Reminder Error]:', err.message);
+      });
+    });
+  }
+
   return createdOrExisting;
 }
 
