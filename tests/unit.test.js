@@ -246,11 +246,16 @@ test('PDF magic-bytes verification accepts real %PDF- files and rejects disguise
 });
 
 test('External services honestly report unconfigured status when credentials are missing', async () => {
+  delete process.env.EMAIL_WEBHOOK_URL;
+  delete process.env.EMAIL_WEBHOOK_SECRET;
   delete process.env.SMTP_HOST;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
   delete process.env.SMS_PROVIDER;
   delete process.env.SMS_PROVIDER_CREDENTIALS;
+  delete process.env.TWILIO_ACCOUNT_SID;
+  delete process.env.TWILIO_AUTH_TOKEN;
+  delete process.env.TWILIO_PHONE_NUMBER;
   delete process.env.CLOUDINARY_CLOUD_NAME;
 
   const emailRes = await sendEmail({ to: 'test@example.com', subject: 'Hi', text: 'Hi' });

@@ -87,31 +87,25 @@ async function register(req, res, next) {
       localPhoneNumber: data.localPhoneNumber,
       phoneNumber: data.phoneNumber,
       password: data.password,
-      status: 'pending_verification',
-      isEmailVerified: false,
+      status: 'active',
+      isEmailVerified: true,
       isPhoneVerified: false,
+      security: {
+        twoFactorEnabled: true,
+        lastLoginAt: new Date(),
+      },
     });
 
-    // Issue Email Verification OTP
-    const otpResult = await issueAndSendOtp(user, {
-      type: 'email_verification',
-      channel: 'email',
-      ttlMinutes: 10,
-    });
-
-    const msg = otpResult.delivery.anyDelivered
-      ? 'Registration successful. A 6-digit verification OTP has been sent to your email.'
-      : 'Registration successful. Email SMTP is not configured yet, so the verification OTP could not be emailed. Configure SMTP in backend/.env to enable email delivery.';
+    // No OTP required on initial account creation — log user straight into Dashboard
+    const token = signAuthToken(user._id);
+    setAuthCookie(res, token);
 
     return sendCreated(res, {
-      message: msg,
+      message: 'Account created successfully. Welcome to DocCare!',
       data: {
         user: user.toSafeObject(),
-        requiresVerification: true,
-        otpType: 'email_verification',
-        otpExpiresAt: otpResult.expiresAt,
-        delivery: otpResult.delivery,
-        ...(otpResult._testOtp ? { _testOtp: otpResult._testOtp } : {}),
+        token,
+        requiresVerification: false,
       },
     });
   } catch (err) {
@@ -140,44 +134,19 @@ async function login(req, res, next) {
       throw new AppError('Invalid email/phone or password.', 401, 'INVALID_CREDENTIALS');
     }
 
-    // Require email verification before full access
-    if (!user.isEmailVerified) {
-      const otpResult = await issueAndSendOtp(user, {
-        type: 'email_verification',
-        channel: 'email',
-        ttlMinutes: 10,
-      });
-
-      const msg = otpResult.delivery.anyDelivered
-        ? 'Please verify your email first. A new 6-digit OTP has been sent to your email.'
-        : 'Your email is not verified yet, and SMTP email delivery is not configured in backend/.env.';
-
-      return sendSuccess(res, {
-        statusCode: 200,
-        message: msg,
-        data: {
-          requiresVerification: true,
-          otpType: 'email_verification',
-          identifier: user.email,
-          otpExpiresAt: otpResult.expiresAt,
-          delivery: otpResult.delivery,
-          ...(otpResult._testOtp ? { _testOtp: otpResult._testOtp } : {}),
-        },
-      });
-    }
-
     // Two-step login verification (enabled by default; configurable in Settings)
+    // OTP is always sent to the user's registered email address.
     const twoFactorEnabled = user.security?.twoFactorEnabled !== false;
     if (twoFactorEnabled) {
       const otpResult = await issueAndSendOtp(user, {
         type: 'login_2fa',
-        channel: 'email',
+        targetEmail: user.email,
         ttlMinutes: 10,
       });
 
       const msg = otpResult.delivery.anyDelivered
-        ? 'Password verified. A 6-digit two-step login OTP has been sent to your email.'
-        : 'Password verified, but email SMTP is not configured in backend/.env so the two-step OTP could not be emailed.';
+        ? 'Password verified. A 6-digit login OTP has been sent to your registered email.'
+        : 'Password verified, but email delivery is not configured in backend/.env so the login OTP could not be emailed.';
 
       return sendSuccess(res, {
         statusCode: 200,
@@ -194,6 +163,8 @@ async function login(req, res, next) {
     }
 
     // Direct login if two-step is turned off by user in Settings
+    user.isEmailVerified = true;
+    user.status = 'active';
     user.security = user.security || {};
     user.security.lastLoginAt = new Date();
     await user.save();
@@ -236,7 +207,7 @@ async function verifyOtp(req, res, next) {
       throw new AppError(verification.message, statusCode, verification.reason);
     }
 
-    if (verification.otpType === 'email_verification') {
+    if (verification.otpType === 'email_verification' || verification.otpType === 'login_2fa') {
       user.isEmailVerified = true;
       user.status = 'active';
     } else if (verification.otpType === 'phone_verification') {
@@ -270,8 +241,7 @@ async function verifyOtp(req, res, next) {
 async function resendOtp(req, res, next) {
   try {
     const identifier = String(req.body.identifier || req.body.email || req.body.phoneNumber || '').trim();
-    const type = String(req.body.type || 'email_verification').trim();
-    const channel = String(req.body.channel || (type === 'phone_verification' ? 'sms' : 'email')).trim();
+    const type = String(req.body.type || 'login_2fa').trim();
 
     if (!identifier) {
       throw new AppError('Email or phone number is required.', 400, 'VALIDATION_ERROR');
@@ -289,13 +259,13 @@ async function resendOtp(req, res, next) {
 
     const otpResult = await issueAndSendOtp(user, {
       type,
-      channel,
+      targetEmail: user.email,
       ttlMinutes: 10,
     });
 
     const msg = otpResult.delivery.anyDelivered
-      ? 'A new 6-digit OTP has been sent.'
-      : 'A new OTP was generated, but the external delivery provider (SMTP/SMS) is not configured in backend/.env.';
+      ? `A new 6-digit OTP has been sent to your registered email (${user.email}).`
+      : 'A new OTP was generated, but email delivery is not configured in backend/.env.';
 
     return sendSuccess(res, {
       message: msg,
@@ -527,19 +497,72 @@ async function updateProfile(req, res, next) {
 }
 
 /**
- * PUT /api/profile/password
+ * POST /api/profile/change-password
+ * Validates current + new password, then sends a 6-digit OTP to the user's current registered email.
  */
-async function changePassword(req, res, next) {
+async function requestPasswordChange(req, res, next) {
   try {
-    const { currentPassword, newPassword } = assertValid(validatePasswordChange(req.body));
-    const user = await User.findById(req.user._id).select('+password');
+    const { currentPassword } = assertValid(validatePasswordChange(req.body));
+    const user = await User.findById(req.user._id).select('+password +otp.codeHash');
 
     const matches = await user.comparePassword(currentPassword);
     if (!matches) {
       throw new AppError('Current password is incorrect.', 401, 'INCORRECT_PASSWORD');
     }
 
+    const otpResult = await issueAndSendOtp(user, {
+      type: 'password_change',
+      targetEmail: user.email,
+      ttlMinutes: 10,
+    });
+
+    const msg = otpResult.delivery.anyDelivered
+      ? `Verification OTP sent to your registered email (${user.email}).`
+      : `Verification OTP generated for ${user.email}, but email delivery is not configured in backend/.env so no email was sent.`;
+
+    return sendSuccess(res, {
+      message: msg,
+      data: {
+        sentToEmail: user.email,
+        otpExpiresAt: otpResult.expiresAt,
+        delivery: otpResult.delivery,
+        ...(otpResult._testOtp ? { _testOtp: otpResult._testOtp } : {}),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/profile/verify-password-change  (also PUT /api/profile/password)
+ * Verifies the 6-digit OTP sent to the user's current registered email and updates the password.
+ */
+async function verifyPasswordChange(req, res, next) {
+  try {
+    const otp = String(req.body.otp || '').trim();
+    if (!/^\d{6}$/.test(otp)) {
+      throw new AppError('Please enter the 6-digit verification OTP sent to your registered email.', 400, 'VALIDATION_ERROR');
+    }
+
+    const { currentPassword, newPassword } = assertValid(validatePasswordChange(req.body));
+    const user = await User.findById(req.user._id).select(
+      '+password +otp.codeHash +otp.expiresAt +otp.attempts +otp.maxAttempts +otp.used'
+    );
+
+    const matches = await user.comparePassword(currentPassword);
+    if (!matches) {
+      throw new AppError('Current password is incorrect.', 401, 'INCORRECT_PASSWORD');
+    }
+
+    const verification = user.verifyOtp(otp, 'password_change');
+    if (!verification.valid) {
+      await user.save();
+      throw new AppError(verification.message, 400, verification.reason);
+    }
+
     user.password = newPassword;
+    user.clearOtp();
     await user.save();
 
     const token = signAuthToken(user._id);
@@ -548,14 +571,14 @@ async function changePassword(req, res, next) {
     await dispatchNotification({
       user,
       title: 'Password Changed',
-      message: 'Your DocCare account password was updated.',
+      message: 'Your DocCare account password was verified via OTP and updated.',
       notificationType: 'security',
       channel: 'inApp',
     });
 
     return sendSuccess(res, {
-      message: 'Password changed successfully.',
-      data: { token },
+      message: 'Password verified and updated successfully.',
+      data: { token, user: user.toSafeObject() },
     });
   } catch (err) {
     return next(err);
@@ -564,6 +587,7 @@ async function changePassword(req, res, next) {
 
 /**
  * POST /api/profile/change-email
+ * Sends a 6-digit verification OTP to the user's CURRENT (old) registered email.
  */
 async function requestEmailChange(req, res, next) {
   try {
@@ -584,19 +608,19 @@ async function requestEmailChange(req, res, next) {
 
     const otpResult = await issueAndSendOtp(user, {
       type: 'email_change',
-      channel: 'email',
-      targetEmail: newEmail,
+      targetEmail: user.email,
       pendingValue: newEmail,
       ttlMinutes: 10,
     });
 
     const msg = otpResult.delivery.anyDelivered
-      ? `Verification OTP sent to ${newEmail}.`
-      : `Verification OTP generated for ${newEmail}, but SMTP is not configured in backend/.env so no email was sent.`;
+      ? `Verification OTP sent to your current registered email (${user.email}).`
+      : `Verification OTP generated for ${user.email}, but email delivery is not configured in backend/.env so no email was sent.`;
 
     return sendSuccess(res, {
       message: msg,
       data: {
+        sentToEmail: user.email,
         pendingEmail: newEmail,
         otpExpiresAt: otpResult.expiresAt,
         delivery: otpResult.delivery,
@@ -637,6 +661,14 @@ async function verifyEmailChange(req, res, next) {
     user.clearOtp();
     await user.save();
 
+    await dispatchNotification({
+      user,
+      title: 'Email Address Updated',
+      message: `Your DocCare registered email was updated to ${user.email}.`,
+      notificationType: 'security',
+      channel: 'inApp',
+    });
+
     return sendSuccess(res, {
       message: 'Email address verified and updated successfully.',
       data: { user: user.toSafeObject() },
@@ -648,6 +680,7 @@ async function verifyEmailChange(req, res, next) {
 
 /**
  * POST /api/profile/change-phone
+ * Sends a 6-digit verification OTP to the user's CURRENT registered email (SMS is for reminders only).
  */
 async function requestPhoneChange(req, res, next) {
   try {
@@ -674,20 +707,20 @@ async function requestPhoneChange(req, res, next) {
 
     const otpResult = await issueAndSendOtp(user, {
       type: 'phone_change',
-      channel: 'sms',
-      targetPhone: normalized.phoneNumber,
+      targetEmail: user.email,
       pendingValue: normalized.phoneNumber,
       pendingCountryCode: normalized.countryCode,
       ttlMinutes: 10,
     });
 
     const msg = otpResult.delivery.anyDelivered
-      ? `Verification OTP sent via SMS to ${normalized.phoneNumber}.`
-      : `Verification OTP generated for ${normalized.phoneNumber}, but SMS gateway is not configured in backend/.env so no SMS was sent.`;
+      ? `Verification OTP sent to your registered email (${user.email}).`
+      : `Verification OTP generated for ${user.email}, but email delivery is not configured in backend/.env so no email was sent.`;
 
     return sendSuccess(res, {
       message: msg,
       data: {
+        sentToEmail: user.email,
         pendingPhone: normalized.phoneNumber,
         otpExpiresAt: otpResult.expiresAt,
         delivery: otpResult.delivery,
@@ -735,6 +768,14 @@ async function verifyPhoneChange(req, res, next) {
     user.clearOtp();
     await user.save();
 
+    await dispatchNotification({
+      user,
+      title: 'Phone Number Updated',
+      message: `Your DocCare phone number was updated to ${user.phoneNumber}.`,
+      notificationType: 'security',
+      channel: 'inApp',
+    });
+
     return sendSuccess(res, {
       message: 'Phone number verified and updated successfully.',
       data: { user: user.toSafeObject() },
@@ -746,25 +787,25 @@ async function verifyPhoneChange(req, res, next) {
 
 /**
  * POST /api/profile/verify-phone/send
- * Sends a verification OTP for the user's current phone number.
+ * Sends a verification OTP to the user's registered email (SMS is strictly for reminders).
  */
 async function sendPhoneVerificationOtp(req, res, next) {
   try {
     const user = await User.findById(req.user._id).select('+otp.codeHash');
     const otpResult = await issueAndSendOtp(user, {
       type: 'phone_verification',
-      channel: 'sms',
-      targetPhone: user.phoneNumber,
+      targetEmail: user.email,
       ttlMinutes: 10,
     });
 
     const msg = otpResult.delivery.anyDelivered
-      ? `Phone verification OTP sent to ${user.phoneNumber}.`
-      : `Phone verification OTP generated, but SMS gateway is not configured in backend/.env so no SMS was sent.`;
+      ? `Verification OTP sent to your registered email (${user.email}).`
+      : `Verification OTP generated, but email delivery is not configured in backend/.env so no email was sent.`;
 
     return sendSuccess(res, {
       message: msg,
       data: {
+        sentToEmail: user.email,
         phoneNumber: user.phoneNumber,
         otpExpiresAt: otpResult.expiresAt,
         delivery: otpResult.delivery,
@@ -787,7 +828,9 @@ module.exports = {
   resetPassword,
   getProfile,
   updateProfile,
-  changePassword,
+  requestPasswordChange,
+  verifyPasswordChange,
+  changePassword: verifyPasswordChange,
   requestEmailChange,
   verifyEmailChange,
   requestPhoneChange,

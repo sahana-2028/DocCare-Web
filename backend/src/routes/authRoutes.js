@@ -19,7 +19,9 @@ router.post('/auth/reset-password', authRateLimiter, authController.resetPasswor
 router.get('/profile', protect, authController.getProfile);
 router.put('/profile', protect, authController.updateProfile);
 router.put('/settings', protect, authController.updateProfile);
-router.put('/profile/password', protect, authController.changePassword);
+router.post('/profile/change-password', protect, otpRateLimiter, authController.requestPasswordChange);
+router.post('/profile/verify-password-change', protect, otpRateLimiter, authController.verifyPasswordChange);
+router.put('/profile/password', protect, otpRateLimiter, authController.verifyPasswordChange);
 
 router.post('/profile/change-email', protect, otpRateLimiter, authController.requestEmailChange);
 router.post('/profile/verify-email-change', protect, otpRateLimiter, authController.verifyEmailChange);

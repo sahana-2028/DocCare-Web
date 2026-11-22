@@ -55,10 +55,10 @@
             </div>
           </div>
 
-          <!-- Change Password -->
+          <!-- Change Password (OTP Verified via Current Email) -->
           <div class="card">
             <div class="card-header">
-              <h3><i data-lucide="key-round"></i> Change Password</h3>
+              <h3><i data-lucide="key-round"></i> Change Password (OTP Verified)</h3>
             </div>
             <div class="card-body">
               <form id="change-password-form">
@@ -76,14 +76,25 @@
                     <input type="password" id="confirm-new-password" class="form-control" minlength="8" required>
                   </div>
                 </div>
-                <button type="submit" id="change-password-btn" class="btn btn-primary">
-                  <i data-lucide="lock"></i> Update Password
+                <div class="form-hint" style="margin-bottom:12px;">A 6-digit verification OTP will be sent to your current registered email.</div>
+                <button type="submit" id="change-password-btn" class="btn btn-secondary">
+                  <i data-lucide="send"></i> Send Email OTP
                 </button>
               </form>
+
+              <div id="verify-password-change-box" class="hidden" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
+                <div class="form-group">
+                  <label for="password-change-otp" class="form-label">Enter 6-Digit Email OTP</label>
+                  <input type="text" id="password-change-otp" class="form-control otp-input" maxlength="6" placeholder="000000">
+                </div>
+                <button type="button" id="verify-password-change-btn" class="btn btn-primary btn-sm">
+                  Verify &amp; Update Password
+                </button>
+              </div>
             </div>
           </div>
 
-          <!-- Change Email with OTP Verification -->
+          <!-- Change Email with OTP Verification (Sent to Current Registered Email) -->
           <div class="card">
             <div class="card-header">
               <h3><i data-lucide="mail"></i> Change Email (OTP Verified)</h3>
@@ -93,9 +104,10 @@
                 <div class="form-group">
                   <label for="new-email-input" class="form-label">New Email Address</label>
                   <input type="email" id="new-email-input" class="form-control" placeholder="new-email@example.com" required>
+                  <div class="form-hint">A 6-digit verification OTP will be sent to your current registered email.</div>
                 </div>
                 <button type="submit" id="send-email-otp-btn" class="btn btn-secondary">
-                  <i data-lucide="send"></i> Send Verification OTP
+                  <i data-lucide="send"></i> Send Email OTP
                 </button>
               </form>
 
@@ -111,7 +123,7 @@
             </div>
           </div>
 
-          <!-- Change Phone with OTP Verification -->
+          <!-- Change Phone with OTP Verification (Sent to Current Registered Email) -->
           <div class="card">
             <div class="card-header">
               <h3><i data-lucide="smartphone"></i> Change Phone (OTP Verified)</h3>
@@ -124,15 +136,16 @@
                     <select id="change-phone-code" class="form-select"></select>
                     <input type="tel" id="new-phone-input" class="form-control" placeholder="9876543210" required>
                   </div>
+                  <div class="form-hint">A 6-digit verification OTP will be sent to your current registered email.</div>
                 </div>
                 <button type="submit" id="send-phone-otp-btn" class="btn btn-secondary">
-                  <i data-lucide="send"></i> Send SMS OTP
+                  <i data-lucide="send"></i> Send Email OTP
                 </button>
               </form>
 
               <div id="verify-phone-change-box" class="hidden" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
                 <div class="form-group">
-                  <label for="phone-change-otp" class="form-label">Enter 6-Digit SMS OTP</label>
+                  <label for="phone-change-otp" class="form-label">Enter 6-Digit Email OTP</label>
                   <input type="text" id="phone-change-otp" class="form-control otp-input" maxlength="6" placeholder="000000">
                 </div>
                 <button type="button" id="verify-phone-change-btn" class="btn btn-primary btn-sm">

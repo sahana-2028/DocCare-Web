@@ -86,6 +86,7 @@ const UserSchema = new mongoose.Schema(
           'phone_verification',
           'login_2fa',
           'password_reset',
+          'password_change',
           'email_change',
           'phone_change',
           null,

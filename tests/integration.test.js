@@ -114,7 +114,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(res.json.data.services.database, 'connected');
   });
 
-  it('2. Registration, Duplicate Email/Phone rejection, and OTP verification with HttpOnly Cookie & Bearer JWT', async (t) => {
+  it('2. Registration (Direct Login without OTP), Duplicate Email/Phone rejection, HttpOnly Cookie & Bearer JWT', async (t) => {
     if (!dbAvailable) return t.skip('No MongoDB test instance available');
 
     const regA = await apiFetch('/register', {
@@ -129,9 +129,13 @@ describe('DocCare End-to-End API Integration Suite', () => {
       },
     });
     assert.equal(regA.status, 201);
-    assert.equal(regA.json.data.requiresVerification, true);
-    assert.equal(regA.json.data.delivery.anyDelivered, false, 'Must honestly report SMTP not configured');
-    assert.ok(regA.json.data._testOtp);
+    assert.equal(regA.json.data.requiresVerification, false);
+    assert.ok(regA.json.data.token);
+    assert.match(regA.setCookie, /doccare_token=/);
+    assert.match(regA.setCookie, /HttpOnly/i);
+
+    userAToken = regA.json.data.token;
+    userACookie = regA.setCookie.split(';')[0];
 
     // Duplicate email rejected (409)
     const dupEmail = await apiFetch('/register', {
@@ -161,24 +165,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(dupPhone.status, 409);
 
-    // Verify OTP -> returns JWT + sets HttpOnly cookie
-    const verifyA = await apiFetch('/auth/verify-otp', {
-      method: 'POST',
-      body: {
-        identifier: 'alice@example.com',
-        otp: regA.json.data._testOtp,
-        type: 'email_verification',
-      },
-    });
-    assert.equal(verifyA.status, 200);
-    assert.ok(verifyA.json.data.token);
-    assert.match(verifyA.setCookie, /doccare_token=/);
-    assert.match(verifyA.setCookie, /HttpOnly/i);
-
-    userAToken = verifyA.json.data.token;
-    userACookie = verifyA.setCookie.split(';')[0];
-
-    // Verify HttpOnly cookie works on protected /profile
+    // Verify HttpOnly cookie works on protected /profile immediately after signup
     const profileViaCookie = await apiFetch('/profile', { cookie: userACookie });
     assert.equal(profileViaCookie.status, 200);
     assert.equal(profileViaCookie.json.data.user.email, 'alice@example.com');
@@ -187,7 +174,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     const unauth = await apiFetch('/profile');
     assert.equal(unauth.status, 401);
 
-    // Register & verify User B for ownership isolation tests
+    // Register User B directly for ownership isolation tests
     const regB = await apiFetch('/register', {
       method: 'POST',
       body: {
@@ -199,15 +186,12 @@ describe('DocCare End-to-End API Integration Suite', () => {
         confirmPassword: 'StrongPassword@456',
       },
     });
-    const verifyB = await apiFetch('/auth/verify-otp', {
-      method: 'POST',
-      body: { identifier: 'bob@example.com', otp: regB.json.data._testOtp, type: 'email_verification' },
-    });
-    userBToken = verifyB.json.data.token;
+    assert.equal(regB.status, 201);
+    userBToken = regB.json.data.token;
     assert.ok(userBToken);
   });
 
-  it('3. Login (Incorrect password, Two-step 2FA OTP, Expired OTP, and Forgot/Reset Password)', async (t) => {
+  it('3. Login (2FA Email OTP, Expired OTP), Forgot/Reset Password, and Profile OTP Updates (Email/Phone/Password)', async (t) => {
     if (!dbAvailable) return t.skip('No MongoDB test instance available');
 
     // Incorrect password rejected
@@ -217,13 +201,15 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(badLogin.status, 401);
 
-    // Correct password triggers 2FA OTP
+    // Correct password triggers 2FA Email OTP
     const goodLogin = await apiFetch('/login', {
       method: 'POST',
       body: { identifier: '+919876543210', password: 'StrongPassword@123' },
     });
     assert.equal(goodLogin.status, 200);
     assert.equal(goodLogin.json.data.requiresTwoStep, true);
+    assert.equal(goodLogin.json.data.identifier, 'alice@example.com');
+    assert.ok(goodLogin.json.data._testOtp);
 
     // Simulate expired OTP
     await User.updateOne({ email: 'alice@example.com' }, { $set: { 'otp.expiresAt': new Date(Date.now() - 10000) } });
@@ -234,15 +220,89 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(expiredRes.status, 400);
     assert.equal(expiredRes.json.code, 'OTP_EXPIRED');
 
+    // Fresh login OTP verification succeeds
+    const freshLogin = await apiFetch('/login', {
+      method: 'POST',
+      body: { identifier: 'alice@example.com', password: 'StrongPassword@123' },
+    });
+    const verifyLoginOtp = await apiFetch('/auth/verify-otp', {
+      method: 'POST',
+      body: { identifier: 'alice@example.com', otp: freshLogin.json.data._testOtp, type: 'login_2fa' },
+    });
+    assert.equal(verifyLoginOtp.status, 200);
+    assert.ok(verifyLoginOtp.json.data.token);
+
+    // Profile Update 1: Change Password requires OTP sent to current registered email
+    const reqPassChange = await apiFetch('/profile/change-password', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        currentPassword: 'StrongPassword@123',
+        newPassword: 'UpdatedPassword@789',
+        confirmPassword: 'UpdatedPassword@789',
+      },
+    });
+    assert.equal(reqPassChange.status, 200);
+    assert.equal(reqPassChange.json.data.sentToEmail, 'alice@example.com');
+    assert.ok(reqPassChange.json.data._testOtp);
+
+    const verifyPassChange = await apiFetch('/profile/verify-password-change', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        otp: reqPassChange.json.data._testOtp,
+        currentPassword: 'StrongPassword@123',
+        newPassword: 'UpdatedPassword@789',
+        confirmPassword: 'UpdatedPassword@789',
+      },
+    });
+    assert.equal(verifyPassChange.status, 200);
+    userAToken = verifyPassChange.json.data.token;
+
+    // Profile Update 2: Change Phone sends OTP to current registered email (NOT SMS)
+    const reqPhoneChange = await apiFetch('/profile/change-phone', {
+      method: 'POST',
+      token: userAToken,
+      body: { countryCode: '+91', phoneNumber: '9876501122' },
+    });
+    assert.equal(reqPhoneChange.status, 200);
+    assert.equal(reqPhoneChange.json.data.sentToEmail, 'alice@example.com');
+    assert.equal(reqPhoneChange.json.data.delivery.sms, null, 'SMS must not be used for OTPs');
+
+    const verifyPhoneChange = await apiFetch('/profile/verify-phone-change', {
+      method: 'POST',
+      token: userAToken,
+      body: { otp: reqPhoneChange.json.data._testOtp },
+    });
+    assert.equal(verifyPhoneChange.status, 200);
+    assert.equal(verifyPhoneChange.json.data.user.phoneNumber, '+919876501122');
+
+    // Profile Update 3: Change Email sends OTP to CURRENT (old) registered email
+    const reqEmailChange = await apiFetch('/profile/change-email', {
+      method: 'POST',
+      token: userAToken,
+      body: { newEmail: 'alice.new@example.com' },
+    });
+    assert.equal(reqEmailChange.status, 200);
+    assert.equal(reqEmailChange.json.data.sentToEmail, 'alice@example.com');
+
+    const verifyEmailChange = await apiFetch('/profile/verify-email-change', {
+      method: 'POST',
+      token: userAToken,
+      body: { otp: reqEmailChange.json.data._testOtp },
+    });
+    assert.equal(verifyEmailChange.status, 200);
+    assert.equal(verifyEmailChange.json.data.user.email, 'alice.new@example.com');
+
     // Forgot Password -> Verify Reset OTP -> Reset Password -> Login with New Password
     const forgot = await apiFetch('/auth/forgot-password', {
       method: 'POST',
-      body: { identifier: 'alice@example.com' },
+      body: { identifier: 'alice.new@example.com' },
     });
     assert.equal(forgot.status, 200);
     const verifyReset = await apiFetch('/auth/verify-reset-otp', {
       method: 'POST',
-      body: { identifier: 'alice@example.com', otp: forgot.json.data._testOtp },
+      body: { identifier: 'alice.new@example.com', otp: forgot.json.data._testOtp },
     });
     assert.equal(verifyReset.status, 200);
     assert.ok(verifyReset.json.data.resetToken);
@@ -250,7 +310,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     const reset = await apiFetch('/auth/reset-password', {
       method: 'POST',
       body: {
-        identifier: 'alice@example.com',
+        identifier: 'alice.new@example.com',
         resetToken: verifyReset.json.data.resetToken,
         newPassword: 'BrandNewPassword@999',
         confirmPassword: 'BrandNewPassword@999',
@@ -261,13 +321,13 @@ describe('DocCare End-to-End API Integration Suite', () => {
     // Old password fails; new password succeeds
     const oldPassLogin = await apiFetch('/login', {
       method: 'POST',
-      body: { identifier: 'alice@example.com', password: 'StrongPassword@123' },
+      body: { identifier: 'alice.new@example.com', password: 'UpdatedPassword@789' },
     });
     assert.equal(oldPassLogin.status, 401);
 
     const newPassLogin = await apiFetch('/login', {
       method: 'POST',
-      body: { identifier: 'alice@example.com', password: 'BrandNewPassword@999' },
+      body: { identifier: 'alice.new@example.com', password: 'BrandNewPassword@999' },
     });
     assert.equal(newPassLogin.status, 200);
   });

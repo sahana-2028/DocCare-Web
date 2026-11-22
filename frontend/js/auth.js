@@ -248,15 +248,24 @@
           body: { username, email, countryCode, phoneNumber, password, confirmPassword },
         });
 
-        saveOtpContext({
-          identifier: email,
-          otpType: res.data.otpType || 'email_verification',
-          delivery: res.data.delivery,
-          message: res.message,
-        });
+        if (res.data.requiresVerification) {
+          saveOtpContext({
+            identifier: email,
+            otpType: res.data.otpType || 'email_verification',
+            delivery: res.data.delivery,
+            message: res.message,
+          });
 
-        showToast(res.message, res.data.delivery?.anyDelivered ? 'success' : 'warning', 5000);
-        window.location.href = 'verify-otp.html';
+          showToast(res.message, res.data.delivery?.anyDelivered ? 'success' : 'warning', 5000);
+          window.location.href = 'verify-otp.html';
+          return;
+        }
+
+        if (res.data.token) {
+          setStoredToken(res.data.token);
+        }
+        showToast(res.message || 'Account created! Welcome to DocCare.', 'success');
+        window.location.href = 'dashboard.html';
       } catch (err) {
         showFormAlert('register-alert', err.message, 'error');
       } finally {

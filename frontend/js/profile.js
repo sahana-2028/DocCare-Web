@@ -107,8 +107,8 @@
       statusPanel.innerHTML = `
         <div class="item-list">
           ${row('Cloudinary PDF Storage', serviceStatus.cloudinaryConfigured, 'Add CLOUDINARY_* keys to backend/.env')}
-          ${row('Email SMTP (Nodemailer)', serviceStatus.emailConfigured, 'Add SMTP_HOST, SMTP_USER, SMTP_PASS to backend/.env')}
-          ${row('SMS Gateway', serviceStatus.smsConfigured, 'Add SMS_PROVIDER & SMS_PROVIDER_CREDENTIALS to backend/.env')}
+          ${row('Email Service (HTTPS / SMTP)', serviceStatus.emailConfigured, 'Add EMAIL_WEBHOOK_URL or SMTP_* keys to backend/.env')}
+          ${row('SMS Reminder Gateway', serviceStatus.smsConfigured, 'Add SMS_PROVIDER & Twilio credentials to backend/.env')}
         </div>`;
     }
   }
@@ -153,11 +153,13 @@
     });
 
     document.getElementById('verify-email-change-btn')?.addEventListener('click', async () => {
-      const otp = document.getElementById('email-change-otp').value.trim();
+      const otpInput = document.getElementById('email-change-otp');
+      const otp = otpInput.value.trim();
       try {
         const res = await request('/profile/verify-email-change', { method: 'POST', body: { otp } });
         populateProfileUI(res.data.user);
         document.getElementById('verify-email-change-box').classList.add('hidden');
+        otpInput.value = '';
         document.getElementById('change-email-form').reset();
         showToast(res.message, 'success');
       } catch (err) {
@@ -165,7 +167,7 @@
       }
     });
 
-    // 3. Request Phone Change OTP
+    // 3. Request Phone Change OTP (sent to current registered email)
     document.getElementById('change-phone-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('send-phone-otp-btn');
@@ -188,11 +190,13 @@
     });
 
     document.getElementById('verify-phone-change-btn')?.addEventListener('click', async () => {
-      const otp = document.getElementById('phone-change-otp').value.trim();
+      const otpInput = document.getElementById('phone-change-otp');
+      const otp = otpInput.value.trim();
       try {
         const res = await request('/profile/verify-phone-change', { method: 'POST', body: { otp } });
         populateProfileUI(res.data.user);
         document.getElementById('verify-phone-change-box').classList.add('hidden');
+        otpInput.value = '';
         document.getElementById('change-phone-form').reset();
         showToast(res.message, 'success');
       } catch (err) {
@@ -200,7 +204,7 @@
       }
     });
 
-    // 4. Change Password
+    // 4. Change Password (Step 1: Send OTP to current registered email; Step 2: Verify OTP & save)
     document.getElementById('change-password-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const currentPassword = document.getElementById('current-password').value;
@@ -213,15 +217,45 @@
       }
 
       const btn = document.getElementById('change-password-btn');
-      setButtonLoading(btn, true, 'Updating password...');
+      setButtonLoading(btn, true, 'Sending OTP...');
       try {
-        const res = await request('/profile/password', {
-          method: 'PUT',
+        const res = await request('/profile/change-password', {
+          method: 'POST',
           body: { currentPassword, newPassword, confirmPassword },
         });
+        document.getElementById('verify-password-change-box').classList.remove('hidden');
+        showToast(res.message, res.data.delivery?.anyDelivered ? 'success' : 'warning', 6000);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    document.getElementById('verify-password-change-btn')?.addEventListener('click', async () => {
+      const otpInput = document.getElementById('password-change-otp');
+      const otp = otpInput.value.trim();
+      const currentPassword = document.getElementById('current-password').value;
+      const newPassword = document.getElementById('new-password').value;
+      const confirmPassword = document.getElementById('confirm-new-password').value;
+
+      if (!/^\d{6}$/.test(otp)) {
+        showToast('Please enter a valid 6-digit OTP.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('verify-password-change-btn');
+      setButtonLoading(btn, true, 'Verifying...');
+      try {
+        const res = await request('/profile/verify-password-change', {
+          method: 'POST',
+          body: { otp, currentPassword, newPassword, confirmPassword },
+        });
         if (res.data?.token) setStoredToken(res.data.token);
-        e.target.reset();
-        showToast('Password updated successfully.', 'success');
+        document.getElementById('verify-password-change-box').classList.add('hidden');
+        otpInput.value = '';
+        document.getElementById('change-password-form').reset();
+        showToast(res.message || 'Password updated successfully.', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
