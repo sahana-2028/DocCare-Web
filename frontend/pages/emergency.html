@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emergency Vault – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+    <aside id="app-sidebar" class="sidebar"></aside>
+
+    <div class="main-area">
+      <header id="app-topbar" class="topbar"></header>
+
+      <main class="page-content">
+        <!-- Emergency Vault Status Banner -->
+        <section class="emergency-banner-card" style="margin-bottom:22px;">
+          <div class="emergency-banner-left">
+            <div class="emergency-banner-icon"><i data-lucide="shield-alert"></i></div>
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
+                <h2 style="font-size:1.3rem;font-weight:800;">Emergency Medical &amp; ID Vault</h2>
+                <span id="ev-status-badge" class="badge badge-neutral">Loading...</span>
+              </div>
+              <p id="ev-status-desc" style="font-size:0.88rem;color:var(--text-secondary);">
+                Pin critical medical &amp; identity PDFs here so your trusted family member can unlock them anytime with your secret Family PIN — without needing your password or OTP.
+              </p>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a href="documents.html" class="btn btn-secondary btn-sm">
+              <i data-lucide="upload"></i> Upload New Document
+            </a>
+            <button type="button" id="open-pin-docs-modal-btn" class="btn btn-primary btn-sm">
+              <i data-lucide="folder-plus"></i> Pin Existing Docs
+            </button>
+          </div>
+        </section>
+
+        <div class="two-col-grid" style="margin-bottom:24px;">
+          <!-- Left: Secret Family PIN & Trusted Member Sharing -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="key-round"></i> Secret Family PIN &amp; Trusted Member Access</h3>
+            </div>
+            <div class="card-body">
+              <div class="alert alert-info" style="margin-bottom:16px;">
+                <i data-lucide="lock"></i>
+                <div>
+                  <strong>Privacy Protection:</strong> The email sent to your trusted family member contains <strong>ONLY the secret link</strong> — <strong>never your PIN</strong>. Tell them the 4–6 digit PIN directly! Any document you mark <em>Add to Emergency</em> in the future automatically appears on that same saved link.
+                </div>
+              </div>
+
+              <!-- Active Link Summary Panel (shown when shareTokenActive === true) -->
+              <div id="ev-active-panel" class="ev-active-panel hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+                  <strong style="display:flex;align-items:center;gap:6px;color:var(--success);">
+                    <i data-lucide="check-circle-2" style="width:18px;height:18px;"></i> Emergency Access Active
+                  </strong>
+                  <span id="ev-expiry-pill" class="badge badge-success">Active Until Revoked</span>
+                </div>
+                <div style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:12px;">
+                  <div>Trusted Member Email: <strong id="ev-active-email" style="color:var(--text-primary);">—</strong></div>
+                  <div id="ev-pin-updated-row" style="margin-top:4px;">PIN Last Updated: <strong id="ev-pin-updated-at">—</strong></div>
+                </div>
+
+                <!-- Newly Generated Link + QR Code (shown right after setup/reset) -->
+                <div id="ev-generated-share-box" class="hidden" style="margin-bottom:14px;">
+                  <label class="form-label" style="font-size:0.82rem;">Active Emergency Vault Link (Save or Scan QR)</label>
+                  <div style="display:flex;gap:8px;margin-bottom:12px;">
+                    <input type="text" id="ev-share-url-input" class="form-control" readonly style="font-size:0.82rem;">
+                    <button type="button" id="ev-copy-link-btn" class="btn btn-secondary btn-sm" style="flex-shrink:0;">
+                      <i data-lucide="copy"></i> Copy
+                    </button>
+                  </div>
+                  <div class="qr-card">
+                    <div id="ev-qr-container" class="qr-box"></div>
+                    <div style="font-size:0.82rem;color:var(--text-secondary);">
+                      <strong style="display:block;color:var(--text-primary);margin-bottom:4px;">Scannable Emergency QR Code</strong>
+                      Your family can scan this QR code or open the emailed link, then enter your secret PIN to view ONLY your emergency docs.
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <button type="button" id="ev-show-reset-btn" class="btn btn-warning btn-sm">
+                    <i data-lucide="refresh-cw"></i> Leaked PIN? Set New PIN &amp; Email New Link
+                  </button>
+                  <button type="button" id="ev-revoke-btn" class="btn btn-danger-soft btn-sm">
+                    <i data-lucide="shield-off"></i> Revoke Access
+                  </button>
+                </div>
+              </div>
+
+              <!-- Setup OR Reset PIN Form -->
+              <form id="ev-access-form" style="margin-top:14px;">
+                <div id="ev-reset-notice" class="alert alert-warning hidden" style="margin-bottom:14px;">
+                  <i data-lucide="alert-triangle"></i>
+                  <div><strong>Resetting Leaked PIN:</strong> Submitting this form immediately deactivates the old link and old PIN, and emails a brand-new link (without the new PIN) to your trusted member.</div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="ev-trusted-name" class="form-label">Trusted Member Name</label>
+                    <input type="text" id="ev-trusted-name" class="form-control" placeholder="e.g. Rohan / Mom">
+                  </div>
+                  <div class="form-group">
+                    <label for="ev-trusted-email" class="form-label">Trusted Member Email <span class="required">*</span></label>
+                    <input type="email" id="ev-trusted-email" class="form-control" placeholder="family-member@gmail.com" required>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="ev-pin-input" class="form-label">Secret Family PIN (4–6 Digits) <span class="required">*</span></label>
+                    <input type="password" id="ev-pin-input" class="form-control" inputmode="numeric" pattern="\d{4,6}" minlength="4" maxlength="6" placeholder="e.g. 2026" required>
+                    <div class="form-hint">Never sent in the email — tell your family this PIN directly.</div>
+                  </div>
+                  <div class="form-group">
+                    <label for="ev-expiry-select" class="form-label">Link Duration</label>
+                    <select id="ev-expiry-select" class="form-select">
+                      <option value="never" selected>Active Until Revoked (Recommended)</option>
+                      <option value="24h">Temporary – 24 Hours</option>
+                      <option value="7d">Temporary – 7 Days</option>
+                      <option value="1h">Temporary – 1 Hour</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <button type="submit" id="ev-setup-submit-btn" class="btn btn-danger-solid">
+                    <i data-lucide="send"></i> Set Secret PIN &amp; Email Link
+                  </button>
+                  <button type="button" id="ev-cancel-reset-btn" class="btn btn-outline hidden">Cancel</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Right: Digital Medical ID Card -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i data-lucide="heart-pulse"></i> Emergency Medical ID Card</h3>
+            </div>
+            <div class="card-body">
+              <form id="ev-medical-form">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="ev-blood-group" class="form-label">Blood Group</label>
+                    <select id="ev-blood-group" class="form-select">
+                      <option value="">Select Blood Group</option>
+                      <option value="A+">A+</option>
+                      <option value="A-">A-</option>
+                      <option value="B+">B+</option>
+                      <option value="B-">B-</option>
+                      <option value="AB+">AB+</option>
+                      <option value="AB-">AB-</option>
+                      <option value="O+">O+</option>
+                      <option value="O-">O-</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="ev-contact-relation" class="form-label">Trusted Contact Relationship</label>
+                    <input type="text" id="ev-contact-relation" class="form-control" placeholder="e.g. Mother, Brother, Spouse">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="ev-contact-phone" class="form-label">Emergency Contact Phone</label>
+                  <input type="tel" id="ev-contact-phone" class="form-control" placeholder="+91 9876543210">
+                </div>
+
+                <div class="form-group">
+                  <label for="ev-allergies" class="form-label">Known Allergies</label>
+                  <input type="text" id="ev-allergies" class="form-control" placeholder="e.g. None, Penicillin, Peanuts">
+                </div>
+
+                <div class="form-group">
+                  <label for="ev-medical-notes" class="form-label">Medical Conditions / Important Notes</label>
+                  <textarea id="ev-medical-notes" class="form-textarea" style="min-height:76px;" placeholder="e.g. Health insurance policy number, doctor name, regular medications..."></textarea>
+                </div>
+
+                <button type="submit" id="ev-save-medical-btn" class="btn btn-primary">
+                  <i data-lucide="save"></i> Save Medical ID Card
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pinned Emergency Documents Section -->
+        <section class="card">
+          <div class="card-header">
+            <h3><i data-lucide="file-heart"></i> Pinned Emergency Documents (<span id="ev-doc-count">0</span>)</h3>
+            <span style="font-size:0.82rem;color:var(--text-secondary);">Automatically synced to your shared Emergency Vault link</span>
+          </div>
+          <div class="card-body">
+            <div id="ev-documents-grid" class="vault-cards-grid">
+              <div class="loading-state" style="grid-column:1/-1;"><span class="spinner"></span><span>Loading Emergency Vault...</span></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Pin Existing Documents Modal -->
+  <div id="ev-pin-docs-modal" class="modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Select Documents for Emergency Vault</h3>
+        <button type="button" class="modal-close" data-close-modal="ev-pin-docs-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:14px;">
+          Toggle any document below. Emergency documents remain visible in your regular <strong>Documents</strong> section as well as your <strong>Emergency Vault</strong>.
+        </p>
+        <div id="ev-all-docs-list" class="item-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="ev-pin-docs-modal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document Preview Modal -->
+  <div id="ev-preview-modal" class="modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="ev-preview-title">Document Preview</h3>
+        <button type="button" class="modal-close" data-close-modal="ev-preview-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="ev-preview-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="ev-preview-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/emergency.js"></script>
+</body>
+</html>

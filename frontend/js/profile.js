@@ -14,6 +14,7 @@
     formatDateTime,
     showToast,
     setButtonLoading,
+    applyTheme,
     renderIcons,
   } = window.DocCareAPI;
   const CONFIG = window.DOCCARE_CONFIG;
@@ -78,11 +79,13 @@
     const emailToggle = document.getElementById('pref-email');
     const inAppToggle = document.getElementById('pref-inapp');
     const twoFaToggle = document.getElementById('pref-2fa');
+    const darkToggle = document.getElementById('pref-dark-mode');
     const tzSelect = document.getElementById('pref-timezone');
 
     if (emailToggle) emailToggle.checked = user.notificationPreferences?.email !== false;
     if (inAppToggle) inAppToggle.checked = user.notificationPreferences?.inApp !== false;
     if (twoFaToggle) twoFaToggle.checked = user.security?.twoFactorEnabled !== false;
+    if (darkToggle) darkToggle.checked = user.theme === 'dark';
 
     if (tzSelect) {
       const list = Array.from(new Set([user.timezone || 'Asia/Kolkata', ...COMMON_TIMEZONES]));
@@ -262,10 +265,28 @@
   }
 
   function wireSettingsForm() {
+    // Live-preview & instant save of Dark Theme toggle
+    document.getElementById('pref-dark-mode')?.addEventListener('change', async (e) => {
+      const nextTheme = e.target.checked ? 'dark' : 'light';
+      applyTheme(nextTheme);
+      try {
+        await request('/settings', {
+          method: 'PUT',
+          body: { theme: nextTheme },
+        });
+        showToast(nextTheme === 'dark' ? 'Dark theme enabled.' : 'Light theme enabled.', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
     document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('save-settings-btn');
       setButtonLoading(btn, true, 'Saving settings...');
+
+      const selectedTheme = document.getElementById('pref-dark-mode')?.checked ? 'dark' : 'light';
+      applyTheme(selectedTheme);
 
       try {
         const res = await request('/settings', {
@@ -277,6 +298,7 @@
             },
             timezone: document.getElementById('pref-timezone').value,
             twoFactorEnabled: document.getElementById('pref-2fa').checked,
+            theme: selectedTheme,
           },
         });
         showToast('Settings saved to MongoDB successfully.', 'success');

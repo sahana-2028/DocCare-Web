@@ -99,6 +99,10 @@ function validateDocumentInput(body = {}, { isUpdate = false } = {}) {
     sanitized.reminderConfig = parseReminderConfig(body);
   }
 
+  if (body.isEmergency !== undefined) {
+    sanitized.isEmergency = body.isEmergency === true || String(body.isEmergency).toLowerCase() === 'true';
+  }
+
   return { valid: errors.length === 0, errors, sanitized };
 }
 

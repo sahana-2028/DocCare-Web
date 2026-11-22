@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Emergency Vault Access – DocCare</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div class="emergency-public-shell">
+    <header class="emergency-public-header">
+      <a href="../index.html" class="brand-mark">
+        <span class="brand-icon" style="background:linear-gradient(145deg,#FF5252,#DC2626);"><i data-lucide="shield-alert"></i></span>
+        <span>DocCare Emergency</span>
+      </a>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" id="ev-public-theme-btn" class="btn btn-outline btn-sm" title="Toggle Dark/Light Theme">
+          <i data-lucide="moon"></i>
+        </button>
+        <button type="button" id="ev-relock-btn" class="btn btn-danger-soft btn-sm hidden">
+          <i data-lucide="lock"></i> Lock Vault
+        </button>
+      </div>
+    </header>
+
+    <main class="emergency-public-main">
+      <!-- Loading State -->
+      <div id="ev-public-loading" class="card pin-unlock-card">
+        <div class="loading-state" style="padding:48px 16px;">
+          <span class="spinner"></span>
+          <span>Verifying Emergency Vault link...</span>
+        </div>
+      </div>
+
+      <!-- Invalid / Revoked / Expired State -->
+      <div id="ev-public-error" class="card pin-unlock-card hidden" style="text-align:center;padding:38px 28px;">
+        <div class="emergency-banner-icon" style="margin:0 auto 16px;width:60px;height:60px;">
+          <i data-lucide="shield-off" style="width:28px;height:28px;"></i>
+        </div>
+        <h2 style="font-size:1.35rem;margin-bottom:8px;">Emergency Access Unavailable</h2>
+        <p id="ev-public-error-msg" style="color:var(--text-secondary);font-size:0.92rem;margin-bottom:20px;">
+          This link is invalid, expired, or has been revoked by the owner.
+        </p>
+        <a href="../index.html" class="btn btn-secondary">Back to DocCare Home</a>
+      </div>
+
+      <!-- Locked State: Enter Secret Family PIN -->
+      <div id="ev-pin-lock-card" class="card pin-unlock-card hidden">
+        <div style="text-align:center;margin-bottom:22px;">
+          <div class="emergency-banner-icon" style="margin:0 auto 14px;width:58px;height:58px;">
+            <i data-lucide="shield-alert" style="width:26px;height:26px;"></i>
+          </div>
+          <span class="badge badge-error" style="margin-bottom:10px;">Read-Only Emergency Vault</span>
+          <h2 id="ev-lock-owner-title" style="font-size:1.45rem;font-weight:800;margin-bottom:6px;">Emergency Vault</h2>
+          <p style="font-size:0.9rem;color:var(--text-secondary);">
+            Enter the secret 4–6 digit Family Access PIN provided by the vault owner. No DocCare account or login password is required.
+          </p>
+        </div>
+
+        <div id="ev-unlock-alert" class="alert alert-error hidden" style="margin-bottom:14px;"></div>
+
+        <form id="ev-unlock-form">
+          <div class="form-group">
+            <label for="ev-unlock-pin" class="form-label">Secret Family PIN <span class="required">*</span></label>
+            <input type="password" id="ev-unlock-pin" class="form-control otp-input" inputmode="numeric" minlength="4" maxlength="6" placeholder="••••" autocomplete="off" required>
+          </div>
+          <button type="submit" id="ev-unlock-btn" class="btn btn-danger-solid btn-block btn-lg">
+            <i data-lucide="unlock"></i> Unlock Emergency Vault
+          </button>
+        </form>
+
+        <div id="ev-lock-expiry-note" style="text-align:center;font-size:0.78rem;color:var(--text-muted);margin-top:16px;"></div>
+      </div>
+
+      <!-- Unlocked State: Medical Card + Pinned Emergency Documents -->
+      <div id="ev-unlocked-view" class="hidden" style="width:100%;max-width:980px;">
+        <!-- Medical ID Card -->
+        <section class="medical-id-card" style="margin-bottom:22px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
+            <div>
+              <span class="badge badge-error" style="margin-bottom:8px;">Emergency Medical ID</span>
+              <h2 id="ev-view-owner-name" style="font-size:1.6rem;font-weight:800;">—</h2>
+              <p id="ev-view-owner-phone" style="color:var(--text-secondary);font-size:0.9rem;margin-top:2px;"></p>
+            </div>
+            <div id="ev-view-blood-pill" class="blood-group-pill">Blood: —</div>
+          </div>
+
+          <div class="medical-id-grid">
+            <div class="medical-info-tile">
+              <div class="medical-info-label">Known Allergies</div>
+              <div id="ev-view-allergies" class="medical-info-val">Not specified</div>
+            </div>
+            <div class="medical-info-tile">
+              <div class="medical-info-label">Medical Conditions &amp; Notes</div>
+              <div id="ev-view-notes" class="medical-info-val">Not specified</div>
+            </div>
+            <div class="medical-info-tile">
+              <div class="medical-info-label">Emergency Contact</div>
+              <div id="ev-view-contact" class="medical-info-val">Not specified</div>
+              <a id="ev-view-call-btn" href="#" class="btn btn-danger-soft btn-sm hidden" style="margin-top:8px;">
+                <i data-lucide="phone-call"></i> Call Emergency Contact
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Emergency Documents -->
+        <section class="card">
+          <div class="card-header">
+            <h3><i data-lucide="file-text"></i> Emergency Documents (<span id="ev-view-doc-count">0</span>)</h3>
+            <span class="badge badge-success">Always Up-to-Date • Read-Only</span>
+          </div>
+          <div class="card-body">
+            <div id="ev-view-docs-grid" class="vault-cards-grid"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Embedded PDF Viewer Modal -->
+  <div id="ev-public-pdf-modal" class="modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="ev-public-pdf-title">Emergency Document Preview</h3>
+        <button type="button" class="modal-close" id="ev-public-pdf-close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="ev-public-pdf-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/emergency-view.js"></script>
+</body>
+</html>

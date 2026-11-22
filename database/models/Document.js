@@ -1,6 +1,6 @@
 const { mongoose } = require('../mongoose');
 
-const DOCUMENT_CATEGORIES = ['Government', 'Educational', 'Financial', 'Personal', 'Others'];
+const DOCUMENT_CATEGORIES = ['Government', 'Educational', 'Financial', 'Medical', 'Personal', 'Others'];
 const DOCUMENT_STATUSES = ['Active', 'Under Updation', 'Expired', 'Archived'];
 const MAX_PDF_BYTES = 200 * 1024 * 1024; // 200 MB
 
@@ -23,7 +23,7 @@ const DocumentSchema = new mongoose.Schema(
       required: [true, 'Category is required'],
       enum: {
         values: DOCUMENT_CATEGORIES,
-        message: 'Category must be Government, Educational, Financial, Personal, or Others',
+        message: 'Category must be Government, Educational, Financial, Medical, Personal, or Others',
       },
       default: 'Others',
       index: true,
@@ -80,6 +80,11 @@ const DocumentSchema = new mongoose.Schema(
       type: String,
       enum: DOCUMENT_STATUSES,
       default: 'Active',
+      index: true,
+    },
+    isEmergency: {
+      type: Boolean,
+      default: false,
       index: true,
     },
     reminderConfig: {

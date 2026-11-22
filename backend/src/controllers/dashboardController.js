@@ -26,6 +26,7 @@ async function getDashboard(req, res, next) {
     const [
       totalDocuments,
       underUpdationCount,
+      emergencyDocumentsCount,
       totalBills,
       totalWarranties,
       totalServiceRecords,
@@ -39,6 +40,7 @@ async function getDashboard(req, res, next) {
     ] = await Promise.all([
       Document.countDocuments({ userId }),
       Document.countDocuments({ userId, status: 'Under Updation' }),
+      Document.countDocuments({ userId, isEmergency: true }),
       Bill.countDocuments({ userId }),
       Warranty.countDocuments({ userId }),
       ServiceRecord.countDocuments({ userId }),
@@ -103,6 +105,9 @@ async function getDashboard(req, res, next) {
         stats: {
           totalDocuments,
           underUpdationCount,
+          emergencyDocumentsCount,
+          emergencyShareActive: Boolean(req.user.emergencyVault?.shareTokenActive),
+          emergencyTrustedEmail: req.user.emergencyVault?.trustedContactEmail || '',
           totalBills,
           totalWarranties,
           totalServiceRecords,

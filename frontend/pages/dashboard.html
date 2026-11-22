@@ -54,11 +54,34 @@
           </div>
         </section>
 
+        <!-- Dedicated Emergency Vault Section on Dashboard -->
+        <section id="dashboard-emergency-banner" class="emergency-banner-card" style="margin-bottom:24px;">
+          <div class="emergency-banner-left">
+            <div class="emergency-banner-icon"><i data-lucide="shield-alert"></i></div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <h3 style="font-size:1.12rem;font-weight:800;">Emergency Vault</h3>
+                <span id="dash-emergency-status-badge" class="badge badge-neutral">Checking...</span>
+              </div>
+              <p id="dash-emergency-summary" style="font-size:0.875rem;color:var(--text-secondary);">
+                Store critical Medical &amp; ID PDFs with a secret Family PIN and share a secure, always-up-to-date link with a trusted family member.
+              </p>
+            </div>
+          </div>
+          <a href="emergency.html" class="btn btn-danger-solid">
+            <i data-lucide="shield-alert"></i> Open Emergency Vault &rarr;
+          </a>
+        </section>
+
         <!-- Quick Action Pills -->
         <div class="quick-actions-grid">
           <a href="documents.html" class="quick-action-btn">
             <span class="quick-action-icon"><i data-lucide="file-plus-2"></i></span>
             <span>Add Document</span>
+          </a>
+          <a href="emergency.html" class="quick-action-btn">
+            <span class="quick-action-icon" style="background:var(--error-bg);color:var(--error);"><i data-lucide="shield-alert"></i></span>
+            <span>Emergency Vault</span>
           </a>
           <a href="bills.html" class="quick-action-btn">
             <span class="quick-action-icon"><i data-lucide="receipt"></i></span>

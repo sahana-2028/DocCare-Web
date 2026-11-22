@@ -20,6 +20,7 @@ const reminderRoutes = require('./routes/reminderRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const fileRoutes = require('./routes/fileRoutes');
+const emergencyRoutes = require('./routes/emergencyRoutes');
 
 const app = express();
 
@@ -140,6 +141,7 @@ app.use('/api/service-records', serviceRecordRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/files', fileRoutes);
+app.use('/api/emergency', emergencyRoutes);
 
 // Return 404 JSON for unmatched /api/* endpoints
 app.use('/api', notFoundHandler);

@@ -23,6 +23,7 @@
               <option value="Government">Government</option>
               <option value="Educational">Educational</option>
               <option value="Financial">Financial</option>
+              <option value="Medical">Medical</option>
               <option value="Personal">Personal</option>
               <option value="Others">Others</option>
             </select>
@@ -128,6 +129,7 @@
                 <option value="Government">Government</option>
                 <option value="Educational">Educational</option>
                 <option value="Financial">Financial</option>
+                <option value="Medical">Medical</option>
                 <option value="Personal">Personal</option>
                 <option value="Others">Others</option>
               </select>
@@ -150,13 +152,24 @@
             <textarea id="doc-description" class="form-textarea" placeholder="Document number, issuing authority, or renewal notes..."></textarea>
           </div>
 
-          <div class="toggle-row" style="padding:8px 0 0;">
+          <div class="toggle-row" style="padding:8px 0;">
             <div class="toggle-info">
               <h4>Automatic Expiry Reminders</h4>
               <p>Schedules alerts 10, 7, 5, 3, 2, 1 days before and on the expiry date.</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="doc-reminder-enabled" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row" style="padding:10px 0 0;border-top:1px solid var(--border);">
+            <div class="toggle-info">
+              <h4 style="display:flex;align-items:center;gap:6px;"><i data-lucide="shield-alert" style="width:16px;height:16px;color:var(--error);"></i> Add to Emergency Vault</h4>
+              <p>Shows this document in both Documents and your PIN-protected Emergency Vault (automatically synced to your shared family link).</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="doc-is-emergency">
               <span class="switch-slider"></span>
             </label>
           </div>

@@ -30,6 +30,7 @@
     Government: 'cat-government',
     Educational: 'cat-educational',
     Financial: 'cat-financial',
+    Medical: 'cat-medical',
     Personal: 'cat-personal',
     Others: 'cat-others',
   };
@@ -38,6 +39,7 @@
     Government: 'landmark',
     Educational: 'graduation-cap',
     Financial: 'wallet',
+    Medical: 'heart-pulse',
     Personal: 'id-card',
     Others: 'file-text',
   };
@@ -153,12 +155,16 @@
               <div class="validity-bar-fill ${validity.cls}" style="width:${validity.percent}%;"></div>
             </div>
             <div class="vault-doc-meta">
-              ${statusBadge(doc.status)}
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${statusBadge(doc.status)}
+                ${doc.isEmergency ? '<span class="badge badge-error"><i data-lucide="shield-alert" style="width:12px;height:12px;"></i> Emergency</span>' : ''}
+              </div>
               ${isUnderUpdation ? '<span style="font-size:0.74rem;color:var(--warning);font-weight:600;">Reminders paused</span>' : ''}
             </div>
             <div class="vault-doc-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="view" data-id="${doc._id}" title="View &amp; Preview"><i data-lucide="eye"></i> View</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="download" data-id="${doc._id}" title="Download PDF"><i data-lucide="download"></i></button>
+              <button type="button" class="btn ${doc.isEmergency ? 'btn-danger-soft' : 'btn-ghost'} btn-sm" data-action="emergency" data-id="${doc._id}" title="${doc.isEmergency ? 'Remove from Emergency Vault' : 'Add to Emergency Vault'}"><i data-lucide="shield-alert"></i></button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${doc._id}" title="Edit"><i data-lucide="pencil"></i></button>
               <button type="button" class="btn ${isUnderUpdation ? 'btn-secondary' : 'btn-warning'} btn-sm" data-action="updation" data-id="${doc._id}" title="${isUnderUpdation ? 'Resume Active' : 'Under Updation'}">
                 <i data-lucide="refresh-cw"></i>
@@ -178,7 +184,10 @@
         return `
         <tr>
           <td>
-            <div class="table-title">${escapeHtml(doc.documentName)}</div>
+            <div class="table-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span>${escapeHtml(doc.documentName)}</span>
+              ${doc.isEmergency ? '<span class="badge badge-error">Emergency</span>' : ''}
+            </div>
             <div class="table-sub">${escapeHtml(doc.fileName || 'document.pdf')} &bull; ${formatFileSize(doc.fileSize)}</div>
           </td>
           <td><span class="badge badge-primary">${escapeHtml(doc.category)}</span></td>
@@ -192,6 +201,7 @@
             <div class="actions-cell">
               <button type="button" class="btn btn-ghost btn-sm" data-action="view" data-id="${doc._id}" title="View details"><i data-lucide="eye"></i> View</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="download" data-id="${doc._id}" title="Download PDF"><i data-lucide="download"></i></button>
+              <button type="button" class="btn ${doc.isEmergency ? 'btn-danger-soft' : 'btn-ghost'} btn-sm" data-action="emergency" data-id="${doc._id}" title="${doc.isEmergency ? 'Remove from Emergency Vault' : 'Add to Emergency Vault'}"><i data-lucide="shield-alert"></i></button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${doc._id}" title="Edit details"><i data-lucide="pencil"></i></button>
               <button type="button" class="btn ${isUnderUpdation ? 'btn-secondary' : 'btn-warning'} btn-sm" data-action="updation" data-id="${doc._id}">
                 <i data-lucide="refresh-cw"></i> ${isUnderUpdation ? 'Resume' : 'Under Updation'}
@@ -232,6 +242,7 @@
     document.getElementById('doc-issue-date').value = toInputDate(doc.issueDate);
     document.getElementById('doc-expiry-date').value = toInputDate(doc.expiryDate);
     document.getElementById('doc-reminder-enabled').checked = doc.reminderConfig?.enabled !== false;
+    document.getElementById('doc-is-emergency').checked = Boolean(doc.isEmergency);
     document.getElementById('doc-file-section').classList.add('hidden');
     document.getElementById('doc-upload-progress').classList.add('hidden');
     document.getElementById('doc-ocr-result').classList.add('hidden');
@@ -304,6 +315,7 @@
     const issueDate = document.getElementById('doc-issue-date').value;
     const expiryDate = document.getElementById('doc-expiry-date').value;
     const reminderEnabled = document.getElementById('doc-reminder-enabled').checked;
+    const isEmergency = document.getElementById('doc-is-emergency').checked;
 
     const saveBtn = document.getElementById('doc-save-btn');
 
@@ -319,6 +331,7 @@
             issueDate: issueDate || null,
             expiryDate: expiryDate || null,
             reminderEnabled,
+            isEmergency,
           },
         });
         showToast('Document updated successfully.', 'success');
@@ -346,6 +359,7 @@
     if (issueDate) fd.append('issueDate', issueDate);
     if (expiryDate) fd.append('expiryDate', expiryDate);
     fd.append('reminderEnabled', String(reminderEnabled));
+    fd.append('isEmergency', String(isEmergency));
 
     const progressWrap = document.getElementById('doc-upload-progress');
     const progressFill = document.getElementById('doc-upload-fill');
@@ -597,6 +611,19 @@
     }
   }
 
+  async function handleEmergencyToggle(doc) {
+    try {
+      const res = await request(`/emergency/documents/${doc._id}/toggle`, {
+        method: 'PATCH',
+        body: { isEmergency: !doc.isEmergency },
+      });
+      showToast(res.message, 'success');
+      fetchDocuments();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   function handleActionClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
@@ -606,6 +633,7 @@
     const action = btn.dataset.action;
     if (action === 'view') openViewModal(doc._id);
     else if (action === 'download') triggerDownload(doc._id);
+    else if (action === 'emergency') handleEmergencyToggle(doc);
     else if (action === 'edit') openEditModal(doc);
     else if (action === 'updation') handleUnderUpdationToggle(doc);
     else if (action === 'replace') openReplaceModal(doc);

@@ -186,6 +186,15 @@ function validateProfileUpdate(body = {}) {
     sanitized.twoFactorEnabled = Boolean(body.twoFactorEnabled);
   }
 
+  if (body.theme !== undefined) {
+    const t = String(body.theme).trim().toLowerCase();
+    if (t !== 'light' && t !== 'dark') {
+      errors.push({ field: 'theme', message: 'Theme must be either light or dark.' });
+    } else {
+      sanitized.theme = t;
+    }
+  }
+
   return { valid: errors.length === 0, errors, sanitized };
 }
 

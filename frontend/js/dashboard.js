@@ -20,6 +20,7 @@
     Government: 'cat-government',
     Educational: 'cat-educational',
     Financial: 'cat-financial',
+    Medical: 'cat-medical',
     Personal: 'cat-personal',
     Others: 'cat-others',
   };
@@ -28,6 +29,7 @@
     Government: 'landmark',
     Educational: 'graduation-cap',
     Financial: 'wallet',
+    Medical: 'heart-pulse',
     Personal: 'id-card',
     Others: 'file-text',
   };
@@ -82,6 +84,25 @@
         </div>
       </a>
     `;
+
+    // 1b. Update Emergency Vault Dashboard Section
+    const emBadge = document.getElementById('dash-emergency-status-badge');
+    const emSummary = document.getElementById('dash-emergency-summary');
+    const emCount = stats.emergencyDocumentsCount || 0;
+    if (emBadge) {
+      if (stats.emergencyShareActive) {
+        emBadge.className = 'badge badge-success';
+        emBadge.textContent = `PIN Protected • ${emCount} Doc(s)`;
+      } else {
+        emBadge.className = 'badge badge-warning';
+        emBadge.textContent = `Not Shared Yet • ${emCount} Doc(s)`;
+      }
+    }
+    if (emSummary) {
+      emSummary.textContent = stats.emergencyShareActive
+        ? `Active secure link shared with ${stats.emergencyTrustedEmail || 'your trusted contact'}. ${emCount} pinned emergency document(s) stay up to date automatically.`
+        : `${emCount} document(s) pinned to Emergency Vault. Set a secret Family PIN and email a secure link to your trusted family member.`;
+    }
 
     // 2. Vault Highlights (Visual Apple-Wallet Cards for Recent Documents + top Pending Bill)
     const recentDocsContainer = document.getElementById('recent-documents-list');

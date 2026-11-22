@@ -480,6 +480,10 @@ async function updateProfile(req, res, next) {
       user.security.twoFactorEnabled = sanitized.twoFactorEnabled;
     }
 
+    if (sanitized.theme !== undefined) {
+      user.theme = sanitized.theme;
+    }
+
     await user.save();
 
     return sendSuccess(res, {

@@ -123,6 +123,7 @@ async function createDocument(req, res, next) {
       fileSize: fileInfo.fileSize,
       mimeType: fileInfo.mimeType,
       status,
+      isEmergency: Boolean(data.isEmergency),
       reminderConfig: data.reminderConfig,
       ocrData: ocrMeta,
     });
@@ -262,6 +263,7 @@ async function updateDocument(req, res, next) {
     if (data.issueDate !== undefined) doc.issueDate = data.issueDate;
     if (data.expiryDate !== undefined) doc.expiryDate = data.expiryDate;
     if (data.reminderConfig !== undefined) doc.reminderConfig = data.reminderConfig;
+    if (data.isEmergency !== undefined) doc.isEmergency = data.isEmergency;
 
     // Validate date consistency after partial update
     if (doc.issueDate && doc.expiryDate && doc.expiryDate < doc.issueDate) {

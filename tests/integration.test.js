@@ -581,12 +581,183 @@ describe('DocCare End-to-End API Integration Suite', () => {
 
     const cats = await apiFetch('/categories', { token: userAToken });
     assert.equal(cats.status, 200);
-    assert.ok(cats.json.data.documents.length === 5);
+    assert.ok(cats.json.data.documents.length === 6);
+    assert.ok(cats.json.data.documents.some((c) => c.name === 'Medical'));
 
     // Clean up deletion tests
     const delService = await apiFetch(`/service-records/${serviceAId}`, { method: 'DELETE', token: userAToken });
     assert.equal(delService.status, 200);
     const delRem = await apiFetch(`/reminders/${reminderAId}`, { method: 'DELETE', token: userAToken });
     assert.equal(delRem.status, 200);
+  });
+
+  it('8. Dark Theme Setting, Medical Category, Emergency Vault (Family PIN, Always Up-to-Date, Leaked PIN Reset & Revoke)', async (t) => {
+    if (!dbAvailable) return t.skip('No MongoDB test instance available');
+
+    // 1. Dark theme toggle persists in MongoDB
+    const themeRes = await apiFetch('/settings', {
+      method: 'PUT',
+      token: userAToken,
+      body: { theme: 'dark' },
+    });
+    assert.equal(themeRes.status, 200);
+    assert.equal(themeRes.json.data.user.theme, 'dark');
+
+    // 2. Upload a Medical document marked Add to Emergency (appears in BOTH Documents & Emergency Vault)
+    const medDoc = await apiFetch('/documents', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        documentName: 'Health Insurance Policy',
+        category: 'Medical',
+        description: 'Family floater policy',
+        issueDate: '2026-01-01',
+        expiryDate: futureDate(60),
+        fileUrl: 'https://res.cloudinary.com/demo/raw/upload/health_policy.pdf',
+        fileName: 'health_policy.pdf',
+        fileSize: 20480,
+        isEmergency: true,
+      },
+    });
+    assert.equal(medDoc.status, 201);
+    assert.equal(medDoc.json.data.document.category, 'Medical');
+    assert.equal(medDoc.json.data.document.isEmergency, true);
+    const medDocId = medDoc.json.data.document._id;
+
+    // Upload a private non-emergency document to confirm strict isolation
+    const privateDoc = await apiFetch('/documents', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        documentName: 'Private Tax Return',
+        category: 'Financial',
+        fileUrl: 'https://res.cloudinary.com/demo/raw/upload/tax.pdf',
+        fileName: 'tax.pdf',
+        fileSize: 10240,
+        isEmergency: false,
+      },
+    });
+    assert.equal(privateDoc.status, 201);
+    const privateDocId = privateDoc.json.data.document._id;
+
+    // 3. Save Medical ID Card
+    const medInfo = await apiFetch('/emergency/medical-info', {
+      method: 'PUT',
+      token: userAToken,
+      body: {
+        bloodGroup: 'O+',
+        allergies: 'Penicillin',
+        medicalNotes: 'Policy #998877',
+        trustedContactName: 'Brother',
+        trustedContactRelation: 'Brother',
+        trustedContactPhone: '+919876500001',
+      },
+    });
+    assert.equal(medInfo.status, 200);
+    assert.equal(medInfo.json.data.emergencyVault.bloodGroup, 'O+');
+
+    // 4. Set Secret PIN & Trusted Member Email (Active Until Revoked)
+    const setupRes = await apiFetch('/emergency/setup-access', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        pin: '2026',
+        trustedName: 'Brother',
+        trustedEmail: 'brother@example.com',
+        expiryOption: 'never',
+      },
+    });
+    assert.equal(setupRes.status, 200);
+    assert.ok(setupRes.json.data.shareUrl.includes('emergency-view.html?token='));
+    const token1 = new URL(setupRes.json.data.shareUrl).searchParams.get('token');
+    assert.ok(token1);
+
+    // 5. Public status check works without login and leaks zero docs
+    const status1 = await apiFetch(`/emergency/shared/${token1}/status`);
+    assert.equal(status1.status, 200);
+    assert.equal(status1.json.data.requiresPin, true);
+    assert.equal(status1.json.data.documents, undefined);
+
+    // Wrong PIN rejected (401)
+    const badPin = await apiFetch(`/emergency/shared/${token1}/unlock`, {
+      method: 'POST',
+      body: { pin: '9999' },
+    });
+    assert.equal(badPin.status, 401);
+
+    // Correct PIN unlocks ONLY Emergency docs (strictly excludes Private Tax Return!)
+    const unlock1 = await apiFetch(`/emergency/shared/${token1}/unlock`, {
+      method: 'POST',
+      body: { pin: '2026' },
+    });
+    assert.equal(unlock1.status, 200);
+    assert.equal(unlock1.json.data.medicalInfo.bloodGroup, 'O+');
+    assert.equal(unlock1.json.data.documents.length, 1);
+    assert.equal(unlock1.json.data.documents[0].documentName, 'Health Insurance Policy');
+
+    // Direct attempt to fetch non-emergency private doc using emergency viewToken is strictly blocked (404)
+    const stealPrivate = await apiFetch(
+      `/emergency/shared/${token1}/documents/${privateDocId}/file?viewToken=${encodeURIComponent(unlock1.json.data.viewToken)}`
+    );
+    assert.equal(stealPrivate.status, 404);
+
+    // 6. Always Up-to-Date Automatically: pinning a 2nd doc later immediately shows on the SAME saved link!
+    const pinSecond = await apiFetch(`/emergency/documents/${privateDocId}/toggle`, {
+      method: 'PATCH',
+      token: userAToken,
+      body: { isEmergency: true },
+    });
+    assert.equal(pinSecond.status, 200);
+
+    const unlockUpdated = await apiFetch(`/emergency/shared/${token1}/unlock`, {
+      method: 'POST',
+      body: { pin: '2026' },
+    });
+    assert.equal(unlockUpdated.status, 200);
+    assert.equal(unlockUpdated.json.data.documents.length, 2);
+
+    // 7. Leaked PIN Reset: new PIN generates new link & immediately invalidates old link
+    const resetRes = await apiFetch('/emergency/reset-pin', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        pin: '4829',
+        trustedEmail: 'brother@example.com',
+        expiryOption: 'never',
+      },
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.json.data.isReset, true);
+    const token2 = new URL(resetRes.json.data.shareUrl).searchParams.get('token');
+    assert.notEqual(token2, token1);
+
+    // Old leaked link is now rejected (404)
+    const oldLinkCheck = await apiFetch(`/emergency/shared/${token1}/status`);
+    assert.equal(oldLinkCheck.status, 404);
+
+    // New link rejects old PIN, accepts new PIN
+    const oldPinOnNewLink = await apiFetch(`/emergency/shared/${token2}/unlock`, {
+      method: 'POST',
+      body: { pin: '2026' },
+    });
+    assert.equal(oldPinOnNewLink.status, 401);
+
+    const newPinOnNewLink = await apiFetch(`/emergency/shared/${token2}/unlock`, {
+      method: 'POST',
+      body: { pin: '4829' },
+    });
+    assert.equal(newPinOnNewLink.status, 200);
+    assert.equal(newPinOnNewLink.json.data.documents.length, 2);
+
+    // 8. Revoke access immediately kills the active link
+    const revokeRes = await apiFetch('/emergency/revoke', { method: 'DELETE', token: userAToken });
+    assert.equal(revokeRes.status, 200);
+
+    const afterRevoke = await apiFetch(`/emergency/shared/${token2}/status`);
+    assert.equal(afterRevoke.status, 404);
+
+    // Cleanup test docs
+    await apiFetch(`/documents/${medDocId}`, { method: 'DELETE', token: userAToken });
+    await apiFetch(`/documents/${privateDocId}`, { method: 'DELETE', token: userAToken });
   });
 });

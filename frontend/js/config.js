@@ -19,6 +19,16 @@
  */
 
 (function initDocCareConfig(global) {
+  // Apply saved theme immediately before paint to avoid light/dark flash
+  try {
+    const savedTheme = global.localStorage && global.localStorage.getItem('doccare_theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
   // OPTIONAL: Set this ONLY if your frontend is hosted on a DIFFERENT domain than your backend.
   // Example: const CUSTOM_API_BASE_URL = 'https://doccare-xxxxx.a.run.app/api';
   const CUSTOM_API_BASE_URL = '';
@@ -61,7 +71,7 @@
       { code: '+49', label: 'Germany (+49)' },
       { code: '+81', label: 'Japan (+81)' },
     ],
-    DOCUMENT_CATEGORIES: ['Government', 'Educational', 'Financial', 'Personal', 'Others'],
+    DOCUMENT_CATEGORIES: ['Government', 'Educational', 'Financial', 'Medical', 'Personal', 'Others'],
     BILL_CATEGORIES: [
       'Electricity',
       'Water',

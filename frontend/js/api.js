@@ -346,6 +346,27 @@
     }
   }
 
+  function applyTheme(theme) {
+    const normalized = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', normalized);
+    try {
+      global.localStorage.setItem('doccare_theme', normalized);
+    } catch {
+      // ignore storage errors
+    }
+    return normalized;
+  }
+
+  function getCurrentTheme() {
+    try {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'dark' || attr === 'light') return attr;
+      return global.localStorage.getItem('doccare_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
   /* ========================================================================
      Authenticated App Shell (Sidebar, Topbar, Global Search, Logout)
      ======================================================================== */
@@ -362,6 +383,11 @@
     const user = profileRes.data.user;
     const serviceStatus = profileRes.data.serviceStatus;
 
+    // Sync user's saved theme preference (Dark / Light) across all pages
+    if (user.theme === 'dark' || user.theme === 'light') {
+      applyTheme(user.theme);
+    }
+
     // Fetch unread notification count asynchronously for sidebar/topbar badges
     let unreadCount = 0;
     try {
@@ -374,6 +400,7 @@
     const navItems = [
       { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: 'layout-dashboard', section: 'Workspace' },
       { id: 'documents', label: 'Documents', href: 'documents.html', icon: 'file-text', section: 'Workspace' },
+      { id: 'emergency', label: 'Emergency Vault', href: 'emergency.html', icon: 'shield-alert', section: 'Workspace' },
       { id: 'bills', label: 'Bills', href: 'bills.html', icon: 'receipt', section: 'Workspace' },
       { id: 'warranties', label: 'Warranties', href: 'warranties.html', icon: 'shield-check', section: 'Workspace' },
       { id: 'services', label: 'Service Records', href: 'services.html', icon: 'wrench', section: 'Workspace' },
@@ -592,6 +619,8 @@
     openModal,
     closeModal,
     setButtonLoading,
+    applyTheme,
+    getCurrentTheme,
     requireAuthAndInitShell,
     updateUnreadBadges,
   };
