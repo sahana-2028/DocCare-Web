@@ -20,7 +20,6 @@ function generateNumericOtp() {
 
 /**
  * Issues a hashed OTP on the user document and dispatches it via registered Email.
- * SMS is reserved strictly for reminder notifications and is never used for OTPs.
  * Never falsely claims an OTP was delivered if email delivery is not configured.
  */
 async function issueAndSendOtp(user, { type, targetEmail = null, pendingValue = null, pendingCountryCode = null, ttlMinutes = 10 }) {
@@ -37,7 +36,6 @@ async function issueAndSendOtp(user, { type, targetEmail = null, pendingValue = 
 
   const delivery = {
     email: null,
-    sms: null,
     anyDelivered: false,
     setupRequired: false,
     setupHint: null,

@@ -9,7 +9,6 @@ const connectDB = require('./src/config/db');
 const { startScheduler, stopScheduler } = require('./src/services/schedulerService');
 const { isCloudinaryConfigured } = require('./src/config/cloudinary');
 const { isEmailConfigured } = require('./src/config/email');
-const { isSmsConfigured } = require('./src/config/sms');
 
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
@@ -27,8 +26,7 @@ async function startServer() {
 
   console.log(
     `Service status -> Cloudinary: ${isCloudinaryConfigured() ? 'CONFIGURED' : 'NOT CONFIGURED'} | ` +
-      `Email SMTP: ${isEmailConfigured() ? 'CONFIGURED' : 'NOT CONFIGURED'} | ` +
-      `SMS Gateway: ${isSmsConfigured() ? 'CONFIGURED' : 'NOT CONFIGURED'}`
+      `Email Service: ${isEmailConfigured() ? 'CONFIGURED' : 'NOT CONFIGURED'}`
   );
 
   // Start persistent MongoDB-backed background reminder scheduler

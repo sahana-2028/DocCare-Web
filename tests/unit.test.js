@@ -30,7 +30,6 @@ const { analyzeExtractedText } = require('../backend/src/services/ocrService');
 const { verifyPdfMagicBytes } = require('../backend/src/middleware/uploadMiddleware');
 const { buildIdempotencyKey } = require('../backend/src/services/reminderService');
 const { sendEmail } = require('../backend/src/services/emailService');
-const { sendSms } = require('../backend/src/services/smsService');
 const { assertCloudinaryReady } = require('../backend/src/config/cloudinary');
 const User = require('../database/models/User');
 
@@ -251,20 +250,11 @@ test('External services honestly report unconfigured status when credentials are
   delete process.env.SMTP_HOST;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
-  delete process.env.SMS_PROVIDER;
-  delete process.env.SMS_PROVIDER_CREDENTIALS;
-  delete process.env.TWILIO_ACCOUNT_SID;
-  delete process.env.TWILIO_AUTH_TOKEN;
-  delete process.env.TWILIO_PHONE_NUMBER;
   delete process.env.CLOUDINARY_CLOUD_NAME;
 
   const emailRes = await sendEmail({ to: 'test@example.com', subject: 'Hi', text: 'Hi' });
   assert.equal(emailRes.delivered, false);
   assert.equal(emailRes.status, 'not_configured');
-
-  const smsRes = await sendSms({ to: '+919876543210', message: 'Hi' });
-  assert.equal(smsRes.delivered, false);
-  assert.equal(smsRes.status, 'not_configured');
 
   assert.throws(() => assertCloudinaryReady(), { code: 'STORAGE_NOT_CONFIGURED' });
 });

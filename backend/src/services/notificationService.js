@@ -1,10 +1,9 @@
 const Notification = require('../../../database/models/Notification');
 const { sendReminderEmail } = require('./emailService');
-const { sendSms } = require('./smsService');
 
 /**
- * Creates a persistent in-app Notification and optionally dispatches Email / SMS,
- * recording exact honest delivery status for every channel.
+ * Creates a persistent in-app Notification and dispatches Email reminders,
+ * recording exact honest delivery status for every enabled channel.
  */
 async function dispatchNotification({
   user,
@@ -14,13 +13,12 @@ async function dispatchNotification({
   relatedRecordType = null,
   relatedRecordId = null,
   reminderId = null,
-  channel = 'all', // 'inApp' | 'email' | 'sms' | 'all'
+  channel = 'all', // 'inApp' | 'email' | 'all'
 }) {
-  const prefs = user.notificationPreferences || { email: true, sms: true, inApp: true };
+  const prefs = user.notificationPreferences || { email: true, inApp: true };
 
   const wantsInApp = (channel === 'all' || channel === 'inApp') && prefs.inApp !== false;
   const wantsEmail = (channel === 'all' || channel === 'email') && prefs.email !== false;
-  const wantsSms = (channel === 'all' || channel === 'sms') && prefs.sms !== false;
 
   const deliveryStatus = {
     inApp: {
@@ -29,11 +27,6 @@ async function dispatchNotification({
     },
     email: {
       status: channel === 'email' || channel === 'all' ? (wantsEmail ? 'not_applicable' : 'disabled') : 'not_applicable',
-      sentAt: null,
-      error: null,
-    },
-    sms: {
-      status: channel === 'sms' || channel === 'all' ? (wantsSms ? 'not_applicable' : 'disabled') : 'not_applicable',
       sentAt: null,
       error: null,
     },
@@ -51,19 +44,6 @@ async function dispatchNotification({
       status: emailRes.status, // 'sent' | 'not_configured' | 'failed'
       sentAt: emailRes.delivered ? emailRes.sentAt || new Date() : null,
       error: emailRes.delivered ? null : emailRes.error,
-    };
-  }
-
-  // Attempt SMS delivery if enabled
-  if (wantsSms) {
-    const smsRes = await sendSms({
-      to: user.phoneNumber,
-      message: `DocCare: ${title} - ${message}`,
-    });
-    deliveryStatus.sms = {
-      status: smsRes.status, // 'sent' | 'not_configured' | 'failed'
-      sentAt: smsRes.delivered ? smsRes.sentAt || new Date() : null,
-      error: smsRes.delivered ? null : smsRes.error,
     };
   }
 
@@ -87,8 +67,7 @@ async function dispatchNotification({
 
   const anyDelivered =
     deliveryStatus.inApp.status === 'delivered' ||
-    deliveryStatus.email.status === 'sent' ||
-    deliveryStatus.sms.status === 'sent';
+    deliveryStatus.email.status === 'sent';
 
   return {
     notification,
@@ -97,7 +76,6 @@ async function dispatchNotification({
     channelsDelivered: {
       inApp: deliveryStatus.inApp.status === 'delivered',
       email: deliveryStatus.email.status === 'sent',
-      sms: deliveryStatus.sms.status === 'sent',
     },
   };
 }

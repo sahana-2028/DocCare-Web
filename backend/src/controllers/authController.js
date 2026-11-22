@@ -17,7 +17,6 @@ const {
 } = require('../validators/authValidator');
 const { isCloudinaryConfigured } = require('../config/cloudinary');
 const { isEmailConfigured } = require('../config/email');
-const { isSmsConfigured } = require('../config/sms');
 const validator = require('validator');
 
 /**
@@ -442,7 +441,6 @@ async function getProfile(req, res) {
       serviceStatus: {
         cloudinaryConfigured: isCloudinaryConfigured(),
         emailConfigured: isEmailConfigured(),
-        smsConfigured: isSmsConfigured(),
       },
     },
   });
@@ -471,9 +469,6 @@ async function updateProfile(req, res, next) {
     if (sanitized.notificationPreferences) {
       if (sanitized.notificationPreferences.email !== undefined) {
         user.notificationPreferences.email = sanitized.notificationPreferences.email;
-      }
-      if (sanitized.notificationPreferences.sms !== undefined) {
-        user.notificationPreferences.sms = sanitized.notificationPreferences.sms;
       }
       if (sanitized.notificationPreferences.inApp !== undefined) {
         user.notificationPreferences.inApp = sanitized.notificationPreferences.inApp;

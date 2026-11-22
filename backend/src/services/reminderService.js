@@ -346,7 +346,6 @@ async function processDueReminders({ userId = null, now = new Date() } = {}) {
       reminder.channelDetails = {
         inApp: dispatchResult.deliveryStatus.inApp.status,
         email: dispatchResult.deliveryStatus.email.status,
-        sms: dispatchResult.deliveryStatus.sms.status,
       };
 
       if (dispatchResult.anyDelivered) {
@@ -359,7 +358,6 @@ async function processDueReminders({ userId = null, now = new Date() } = {}) {
         reminder.deliveryStatus = 'failed';
         reminder.failureReason =
           dispatchResult.deliveryStatus.email.error ||
-          dispatchResult.deliveryStatus.sms.error ||
           'No enabled notification channel could deliver this reminder.';
         summary.failed += 1;
       }

@@ -83,7 +83,6 @@
               <span>&bull;</span>
               <span>In-App: ${statusBadge(ds.inApp?.status || 'delivered')}</span>
               ${ds.email && ds.email.status !== 'not_applicable' ? `<span>Email: ${statusBadge(ds.email.status)}</span>` : ''}
-              ${ds.sms && ds.sms.status !== 'not_applicable' ? `<span>SMS: ${statusBadge(ds.sms.status)}</span>` : ''}
             </div>
           </div>
           <div class="actions-cell">

@@ -76,13 +76,11 @@
 
   function populateSettingsUI(user, serviceStatus) {
     const emailToggle = document.getElementById('pref-email');
-    const smsToggle = document.getElementById('pref-sms');
     const inAppToggle = document.getElementById('pref-inapp');
     const twoFaToggle = document.getElementById('pref-2fa');
     const tzSelect = document.getElementById('pref-timezone');
 
     if (emailToggle) emailToggle.checked = user.notificationPreferences?.email !== false;
-    if (smsToggle) smsToggle.checked = user.notificationPreferences?.sms !== false;
     if (inAppToggle) inAppToggle.checked = user.notificationPreferences?.inApp !== false;
     if (twoFaToggle) twoFaToggle.checked = user.security?.twoFactorEnabled !== false;
 
@@ -108,7 +106,6 @@
         <div class="item-list">
           ${row('Cloudinary PDF Storage', serviceStatus.cloudinaryConfigured, 'Add CLOUDINARY_* keys to backend/.env')}
           ${row('Email Service (HTTPS / SMTP)', serviceStatus.emailConfigured, 'Add EMAIL_WEBHOOK_URL or SMTP_* keys to backend/.env')}
-          ${row('SMS Reminder Gateway', serviceStatus.smsConfigured, 'Add SMS_PROVIDER & Twilio credentials to backend/.env')}
         </div>`;
     }
   }
@@ -276,7 +273,6 @@
           body: {
             notificationPreferences: {
               email: document.getElementById('pref-email').checked,
-              sms: document.getElementById('pref-sms').checked,
               inApp: document.getElementById('pref-inapp').checked,
             },
             timezone: document.getElementById('pref-timezone').value,

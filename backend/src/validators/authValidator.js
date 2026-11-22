@@ -175,10 +175,6 @@ function validateProfileUpdate(body = {}) {
         body.notificationPreferences.email !== undefined
           ? Boolean(body.notificationPreferences.email)
           : undefined,
-      sms:
-        body.notificationPreferences.sms !== undefined
-          ? Boolean(body.notificationPreferences.sms)
-          : undefined,
       inApp:
         body.notificationPreferences.inApp !== undefined
           ? Boolean(body.notificationPreferences.inApp)

@@ -66,7 +66,7 @@ function validateReminderInput(body = {}, { isUpdate = false } = {}) {
   }
 
   if (body.notificationChannel !== undefined && body.notificationChannel !== '') {
-    const channels = ['email', 'sms', 'inApp', 'all'];
+    const channels = ['email', 'inApp', 'all'];
     if (!channels.includes(body.notificationChannel)) {
       errors.push({ field: 'notificationChannel', message: `Channel must be one of: ${channels.join(', ')}.` });
     } else {

@@ -10,7 +10,6 @@ const { apiRateLimiter } = require('./middleware/rateLimitMiddleware');
 const { notFoundHandler, errorHandler } = require('./middleware/errorMiddleware');
 const { isCloudinaryConfigured } = require('./config/cloudinary');
 const { isEmailConfigured } = require('./config/email');
-const { isSmsConfigured } = require('./config/sms');
 
 const authRoutes = require('./routes/authRoutes');
 const documentRoutes = require('./routes/documentRoutes');
@@ -122,8 +121,7 @@ app.get('/api/health', (req, res) => {
       services: {
         database: dbReadyState === 1 ? 'connected' : 'disconnected',
         cloudinary: isCloudinaryConfigured() ? 'configured' : 'not_configured',
-        emailSmtp: isEmailConfigured() ? 'configured' : 'not_configured',
-        smsGateway: isSmsConfigured() ? 'configured' : 'not_configured',
+        emailService: isEmailConfigured() ? 'configured' : 'not_configured',
       },
     },
   });

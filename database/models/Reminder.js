@@ -70,7 +70,7 @@ const ReminderSchema = new mongoose.Schema(
     },
     notificationChannel: {
       type: String,
-      enum: ['email', 'sms', 'inApp', 'all'],
+      enum: ['email', 'inApp', 'all'],
       default: 'all',
     },
     deliveryStatus: {
@@ -101,12 +101,10 @@ const ReminderSchema = new mongoose.Schema(
     },
     channelsDelivered: {
       email: { type: Boolean, default: false },
-      sms: { type: Boolean, default: false },
       inApp: { type: Boolean, default: false },
     },
     channelDetails: {
       email: { type: String, default: 'pending' },
-      sms: { type: String, default: 'pending' },
       inApp: { type: String, default: 'pending' },
     },
   },

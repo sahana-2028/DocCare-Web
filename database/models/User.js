@@ -64,7 +64,6 @@ const UserSchema = new mongoose.Schema(
     },
     notificationPreferences: {
       email: { type: Boolean, default: true },
-      sms: { type: Boolean, default: true },
       inApp: { type: Boolean, default: true },
     },
     timezone: {

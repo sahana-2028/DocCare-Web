@@ -259,7 +259,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(verifyPassChange.status, 200);
     userAToken = verifyPassChange.json.data.token;
 
-    // Profile Update 2: Change Phone sends OTP to current registered email (NOT SMS)
+    // Profile Update 2: Change Phone sends OTP to current registered email
     const reqPhoneChange = await apiFetch('/profile/change-phone', {
       method: 'POST',
       token: userAToken,
@@ -267,7 +267,6 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(reqPhoneChange.status, 200);
     assert.equal(reqPhoneChange.json.data.sentToEmail, 'alice@example.com');
-    assert.equal(reqPhoneChange.json.data.delivery.sms, null, 'SMS must not be used for OTPs');
 
     const verifyPhoneChange = await apiFetch('/profile/verify-phone-change', {
       method: 'POST',
@@ -559,7 +558,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(matching.isRead, false);
     assert.equal(matching.deliveryStatus.inApp.status, 'delivered');
     assert.equal(matching.deliveryStatus.email.status, 'not_configured');
-    assert.equal(matching.deliveryStatus.sms.status, 'not_configured');
+    assert.equal(matching.deliveryStatus.sms, undefined);
 
     // Mark notification as read & mark all as read
     const readOne = await apiFetch(`/notifications/${matching._id}/read`, { method: 'PUT', token: userAToken });

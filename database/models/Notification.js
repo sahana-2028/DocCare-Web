@@ -70,15 +70,6 @@ const NotificationSchema = new mongoose.Schema(
         sentAt: { type: Date, default: null },
         error: { type: String, default: null },
       },
-      sms: {
-        status: {
-          type: String,
-          enum: ['sent', 'failed', 'not_configured', 'disabled', 'not_applicable'],
-          default: 'not_applicable',
-        },
-        sentAt: { type: Date, default: null },
-        error: { type: String, default: null },
-      },
     },
   },
   {
