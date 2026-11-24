@@ -412,8 +412,23 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(crossDel.status, 404);
   });
 
-  it('5. Bill CRUD, Payment Update, Recurring Next Bill Cycle, and Paid Bill Excluded from Reminders', async (t) => {
+  it('5. Bill CRUD, Mark Paid removes previous pending bill & cancels reminders, plus optional Next Cycle & Bill/Warranty/Service OCR routes', async (t) => {
     if (!dbAvailable) return t.skip('No MongoDB test instance available');
+
+    // Create an earlier pending bill + current recurring bill for the same biller
+    const oldPendingBill = await apiFetch('/bills', {
+      method: 'POST',
+      token: userAToken,
+      body: {
+        billName: 'Electricity Bill',
+        category: 'Electricity',
+        amount: 1300,
+        dueDate: futureDate(5),
+        isRecurring: true,
+        frequency: 'Monthly',
+      },
+    });
+    assert.equal(oldPendingBill.status, 201);
 
     const createBill = await apiFetch('/bills', {
       method: 'POST',
@@ -431,7 +446,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     billAId = createBill.json.data.bill._id;
     assert.equal(createBill.json.data.remindersScheduled, 7);
 
-    // Mark Paid -> cancels current bill reminders AND spawns next monthly cycle
+    // Default Mark Paid -> marks bill Paid, cancels reminders, removes previous pending copy, leaves 0 pending bills!
     const payRes = await apiFetch(`/bills/${billAId}/pay`, {
       method: 'PUT',
       token: userAToken,
@@ -440,8 +455,24 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(payRes.status, 200);
     assert.equal(payRes.json.data.bill.paymentStatus, 'Paid');
     assert.equal(payRes.json.data.cancelledReminders, 7);
-    assert.ok(payRes.json.data.nextBill, 'Recurring bill should create next cycle bill');
-    assert.equal(payRes.json.data.nextBill.paymentStatus, 'Pending');
+    assert.equal(payRes.json.data.removedPreviousPendingCount, 1, 'Previous pending bill must be removed');
+    assert.equal(payRes.json.data.nextBill, null, 'Should not auto-create a surprise pending bill on Mark Paid');
+
+    // Verify summary now has 0 Pending, 0 Overdue, 1 Paid
+    const listAfterPay = await apiFetch('/bills', { token: userAToken });
+    assert.equal(listAfterPay.status, 200);
+    assert.equal(listAfterPay.json.data.summary.pendingCount, 0);
+    assert.equal(listAfterPay.json.data.summary.overdueCount, 0);
+    assert.equal(listAfterPay.json.data.summary.paidCount, 1);
+
+    // Explicit Next Cycle endpoint works on demand
+    const nextRes = await apiFetch(`/bills/${billAId}/next-cycle`, {
+      method: 'POST',
+      token: userAToken,
+      body: {},
+    });
+    assert.equal(nextRes.status, 201);
+    assert.equal(nextRes.json.data.bill.paymentStatus, 'Pending');
 
     // Confirm zero pending reminders remain for the paid bill
     const remainingPending = await Reminder.countDocuments({
@@ -450,6 +481,14 @@ describe('DocCare End-to-End API Integration Suite', () => {
       deliveryStatus: 'pending',
     });
     assert.equal(remainingPending, 0);
+
+    // Verify new OCR extract endpoints exist & reject non-PDF uploads cleanly
+    for (const ocrPath of ['/bills/extract-ocr', '/warranties/extract-ocr', '/service-records/extract-ocr']) {
+      const badForm = new FormData();
+      badForm.append('file', new Blob(['not a pdf'], { type: 'text/plain' }), 'sample.txt');
+      const ocrBad = await apiFetch(ocrPath, { method: 'POST', token: userAToken, body: badForm });
+      assert.equal(ocrBad.status, 400, `${ocrPath} must reject non-PDF files`);
+    }
 
     // Cross-user isolation on bills
     const crossBill = await apiFetch(`/bills/${billAId}`, { token: userBToken });

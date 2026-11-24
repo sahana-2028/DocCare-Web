@@ -87,7 +87,7 @@
 
   <!-- Add / Edit Warranty Modal -->
   <div id="warranty-modal" class="modal-backdrop">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
       <div class="modal-header">
         <h3 id="warranty-modal-title">Add New Warranty</h3>
         <button type="button" class="modal-close" data-close-modal="warranty-modal" aria-label="Close"><i data-lucide="x"></i></button>
@@ -95,6 +95,37 @@
       <form id="warranty-form">
         <div class="modal-body">
           <input type="hidden" id="warranty-id">
+
+          <!-- Optional Invoice / Warranty Card PDF Dropzone + OCR Scan -->
+          <div class="form-group">
+            <label class="form-label">Invoice or Warranty Card PDF (Optional, max 200 MB)</label>
+            <div id="warranty-dropzone" class="file-dropzone">
+              <div class="file-dropzone-icon"><i data-lucide="file-up"></i></div>
+              <p id="warranty-file-label">Click or drag a Warranty / Invoice PDF here to attach &amp; auto-extract details</p>
+              <small>Only PDF files (.pdf) are accepted. Manual entry below is always available.</small>
+              <input type="file" id="warranty-file-input" accept=".pdf,application/pdf" class="hidden">
+            </div>
+
+            <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <small style="color:var(--text-secondary);">Auto-detect product, brand, purchase &amp; warranty dates from text-based PDFs:</small>
+              <button type="button" id="warranty-scan-ocr-btn" class="btn btn-secondary btn-sm" disabled>
+                <i data-lucide="scan-text"></i> Extract Details from PDF
+              </button>
+            </div>
+
+            <div id="warranty-ocr-result" class="ocr-box hidden"></div>
+
+            <div id="warranty-upload-progress" class="upload-progress-wrap hidden">
+              <div class="upload-progress-track">
+                <div id="warranty-upload-fill" class="upload-progress-fill"></div>
+              </div>
+              <div class="upload-progress-text">
+                <span>Uploading PDF...</span>
+                <strong id="warranty-upload-pct">0%</strong>
+              </div>
+            </div>
+          </div>
+
           <div class="form-row">
             <div class="form-group">
               <label for="warranty-product" class="form-label">Product Name <span class="required">*</span></label>
@@ -147,11 +178,6 @@
           <div class="form-group">
             <label for="warranty-description" class="form-label">Coverage / Serial Number Notes</label>
             <textarea id="warranty-description" class="form-textarea" placeholder="Serial number, retailer, extended warranty terms..."></textarea>
-          </div>
-
-          <div class="form-group">
-            <label for="warranty-file-input" class="form-label">Invoice or Warranty Card PDF (Optional, max 200 MB)</label>
-            <input type="file" id="warranty-file-input" accept=".pdf,application/pdf" class="form-control">
           </div>
         </div>
         <div class="modal-footer">

@@ -1,7 +1,7 @@
 /**
  * DocCare Warranty Management Module (frontend/js/warranties.js)
- * Features: Add, View (with linked service history), Edit, Delete, Search, Filter,
- * Active / Expired / Upcoming Expirations views, Invoice/Warranty PDF attachment.
+ * Features: Add, View (with linked service history), Edit, Delete, PDF OCR auto-extraction,
+ * Search, Filter, Active / Expired / Upcoming Expirations views, Invoice/Warranty PDF attachment.
  */
 
 (function initWarrantiesPage() {
@@ -14,6 +14,7 @@
     formatDate,
     toInputDate,
     formatCurrency,
+    formatFileSize,
     statusBadge,
     showToast,
     showConfirm,
@@ -25,6 +26,7 @@
 
   let warranties = [];
   let activeTab = ''; // '', 'Active', 'upcoming', 'Expired'
+  let selectedWarrantyFile = null;
 
   async function fetchWarranties() {
     const search = document.getElementById('warranty-search')?.value.trim() || '';
@@ -107,10 +109,23 @@
     renderIcons();
   }
 
+  function resetWarrantyPdfUi() {
+    selectedWarrantyFile = null;
+    const input = document.getElementById('warranty-file-input');
+    if (input) input.value = '';
+    const label = document.getElementById('warranty-file-label');
+    if (label) label.textContent = 'Click or drag a Warranty / Invoice PDF here to attach & auto-extract details';
+    const scanBtn = document.getElementById('warranty-scan-ocr-btn');
+    if (scanBtn) scanBtn.disabled = true;
+    document.getElementById('warranty-ocr-result')?.classList.add('hidden');
+    document.getElementById('warranty-upload-progress')?.classList.add('hidden');
+  }
+
   function openAddModal() {
     document.getElementById('warranty-modal-title').textContent = 'Add New Warranty';
     document.getElementById('warranty-form').reset();
     document.getElementById('warranty-id').value = '';
+    resetWarrantyPdfUi();
     openModal('warranty-modal');
   }
 
@@ -125,8 +140,68 @@
     document.getElementById('warranty-end-date').value = toInputDate(w.warrantyEndDate);
     document.getElementById('warranty-status').value = w.status || 'Active';
     document.getElementById('warranty-description').value = w.description || '';
-    document.getElementById('warranty-file-input').value = '';
+    resetWarrantyPdfUi();
     openModal('warranty-modal');
+  }
+
+  async function handleWarrantyOcrScan() {
+    if (!selectedWarrantyFile) return;
+    const scanBtn = document.getElementById('warranty-scan-ocr-btn');
+    const ocrBox = document.getElementById('warranty-ocr-result');
+    setButtonLoading(scanBtn, true, 'Scanning Warranty PDF...');
+
+    try {
+      const fd = new FormData();
+      fd.append('file', selectedWarrantyFile);
+
+      const res = await request('/warranties/extract-ocr', { method: 'POST', body: fd });
+      const ocr = res.data.ocr;
+
+      const statusClass = ocr.status === 'extracted' ? 'badge-success' : 'badge-warning';
+      ocrBox.classList.remove('hidden');
+      ocrBox.innerHTML = `
+        <div class="ocr-box-header">
+          <strong>Warranty PDF Text &amp; Detail Extraction</strong>
+          <span class="badge ${statusClass}">${escapeHtml(ocr.status)}</span>
+        </div>
+        <p style="color:var(--text-secondary);margin-bottom:10px;">${escapeHtml(ocr.message)}</p>
+        ${
+          ocr.status === 'extracted'
+            ? `
+          <div style="display:grid;gap:6px;margin-bottom:10px;">
+            <div><strong>Detected Product:</strong> ${escapeHtml(ocr.detectedProductName || 'None')}</div>
+            <div><strong>Detected Brand:</strong> ${escapeHtml(ocr.detectedBrand || 'None')}</div>
+            <div><strong>Detected Category:</strong> ${escapeHtml(ocr.detectedCategory || 'None')}</div>
+            <div><strong>Purchase Date:</strong> ${escapeHtml(ocr.detectedPurchaseDate || 'None')}</div>
+            <div><strong>Warranty Start Date:</strong> ${escapeHtml(ocr.detectedWarrantyStartDate || 'None')}</div>
+            <div><strong>Warranty End Date:</strong> ${escapeHtml(ocr.detectedWarrantyEndDate || 'None')}</div>
+            ${ocr.detectedNotes ? `<div><strong>Serial / Model:</strong> ${escapeHtml(ocr.detectedNotes)}</div>` : ''}
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="apply-warranty-ocr-btn">
+            <i data-lucide="check"></i> Confirm &amp; Fill Detected Values
+          </button>`
+            : ''
+        }
+      `;
+      renderIcons();
+
+      document.getElementById('apply-warranty-ocr-btn')?.addEventListener('click', () => {
+        if (ocr.detectedProductName) document.getElementById('warranty-product').value = ocr.detectedProductName;
+        if (ocr.detectedBrand) document.getElementById('warranty-brand').value = ocr.detectedBrand;
+        if (ocr.detectedCategory) document.getElementById('warranty-category').value = ocr.detectedCategory;
+        if (ocr.detectedPurchaseDate) document.getElementById('warranty-purchase-date').value = ocr.detectedPurchaseDate;
+        if (ocr.detectedWarrantyStartDate) document.getElementById('warranty-start-date').value = ocr.detectedWarrantyStartDate;
+        if (ocr.detectedWarrantyEndDate) document.getElementById('warranty-end-date').value = ocr.detectedWarrantyEndDate;
+        if (ocr.detectedNotes && !document.getElementById('warranty-description').value.trim()) {
+          document.getElementById('warranty-description').value = ocr.detectedNotes;
+        }
+        showToast('Detected warranty details filled. Please double-check before saving.', 'success');
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setButtonLoading(scanBtn, false);
+    }
   }
 
   async function openViewModal(id) {
@@ -179,7 +254,7 @@
   async function handleWarrantySubmit(e) {
     e.preventDefault();
     const id = document.getElementById('warranty-id').value;
-    const file = document.getElementById('warranty-file-input').files?.[0] || null;
+    const file = selectedWarrantyFile || document.getElementById('warranty-file-input').files?.[0] || null;
     if (file) {
       const check = validatePdfFile(file);
       if (!check.valid) {
@@ -200,12 +275,27 @@
     fd.append('description', document.getElementById('warranty-description').value.trim());
     if (file) fd.append('file', file);
 
+    const progressWrap = document.getElementById('warranty-upload-progress');
+    const progressFill = document.getElementById('warranty-upload-fill');
+    const progressPct = document.getElementById('warranty-upload-pct');
+    if (file && progressWrap) {
+      progressWrap.classList.remove('hidden');
+      progressFill.style.width = '0%';
+      progressPct.textContent = '0%';
+    }
+
     const btn = document.getElementById('warranty-save-btn');
     setButtonLoading(btn, true, 'Saving...');
 
     try {
       const res = await uploadWithProgress(id ? `/warranties/${id}` : '/warranties', fd, {
         method: id ? 'PUT' : 'POST',
+        onProgress: (pct) => {
+          if (file && progressFill && progressPct) {
+            progressFill.style.width = `${pct}%`;
+            progressPct.textContent = `${pct}%`;
+          }
+        },
       });
       showToast(res.message, 'success');
       closeModal('warranty-modal');
@@ -235,16 +325,55 @@
     }
   }
 
+  function wireWarrantyDropzone() {
+    const zone = document.getElementById('warranty-dropzone');
+    const input = document.getElementById('warranty-file-input');
+    const label = document.getElementById('warranty-file-label');
+    if (!zone || !input) return;
+
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      zone.classList.add('dragover');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      const file = e.dataTransfer.files?.[0];
+      if (file) onFilePicked(file);
+    });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) onFilePicked(file);
+    });
+
+    function onFilePicked(file) {
+      const check = validatePdfFile(file);
+      if (!check.valid) {
+        showToast(check.message, 'error');
+        input.value = '';
+        return;
+      }
+      selectedWarrantyFile = file;
+      label.textContent = `${file.name} (${formatFileSize(file.size)})`;
+      document.getElementById('warranty-scan-ocr-btn').disabled = false;
+      document.getElementById('warranty-ocr-result')?.classList.add('hidden');
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuthAndInitShell({
       activeNav: 'warranties',
       title: 'Warranties',
-      subtitle: 'Monitor active coverage, upcoming expirations, and warranty invoices',
+      subtitle: 'Monitor active coverage, upcoming expirations, and warranty invoices with OCR',
     });
     if (!session) return;
 
     document.getElementById('open-add-warranty-btn')?.addEventListener('click', openAddModal);
     document.getElementById('warranty-form')?.addEventListener('submit', handleWarrantySubmit);
+    document.getElementById('warranty-scan-ocr-btn')?.addEventListener('click', handleWarrantyOcrScan);
+    wireWarrantyDropzone();
 
     document.querySelectorAll('#warranty-tabs .tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -102,7 +102,7 @@
 
   <!-- Add / Edit Bill Modal -->
   <div id="bill-modal" class="modal-backdrop">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
       <div class="modal-header">
         <h3 id="bill-modal-title">Add New Bill</h3>
         <button type="button" class="modal-close" data-close-modal="bill-modal" aria-label="Close"><i data-lucide="x"></i></button>
@@ -110,6 +110,37 @@
       <form id="bill-form">
         <div class="modal-body">
           <input type="hidden" id="bill-id">
+
+          <!-- Optional Bill PDF Dropzone + OCR Scan -->
+          <div class="form-group">
+            <label class="form-label">Bill / Invoice PDF (Optional, max 200 MB)</label>
+            <div id="bill-dropzone" class="file-dropzone">
+              <div class="file-dropzone-icon"><i data-lucide="file-up"></i></div>
+              <p id="bill-file-label">Click or drag a Bill PDF here to attach &amp; auto-extract details</p>
+              <small>Only PDF files (.pdf) are accepted. Manual entry below is always available.</small>
+              <input type="file" id="bill-file-input" accept=".pdf,application/pdf" class="hidden">
+            </div>
+
+            <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <small style="color:var(--text-secondary);">Auto-detect bill name, amount &amp; due date from text-based PDFs:</small>
+              <button type="button" id="bill-scan-ocr-btn" class="btn btn-secondary btn-sm" disabled>
+                <i data-lucide="scan-text"></i> Extract Details from PDF
+              </button>
+            </div>
+
+            <div id="bill-ocr-result" class="ocr-box hidden"></div>
+
+            <div id="bill-upload-progress" class="upload-progress-wrap hidden">
+              <div class="upload-progress-track">
+                <div id="bill-upload-fill" class="upload-progress-fill"></div>
+              </div>
+              <div class="upload-progress-text">
+                <span>Uploading PDF...</span>
+                <strong id="bill-upload-pct">0%</strong>
+              </div>
+            </div>
+          </div>
+
           <div class="form-row">
             <div class="form-group">
               <label for="bill-name" class="form-label">Bill Name <span class="required">*</span></label>
@@ -146,7 +177,7 @@
           <div class="toggle-row" style="padding:8px 0 14px;">
             <div class="toggle-info">
               <h4>Recurring Bill</h4>
-              <p>Automatically schedules the next cycle when marked paid.</p>
+              <p>Tags this as a recurring bill so you can schedule the next cycle anytime after paying.</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="bill-recurring">
@@ -167,11 +198,6 @@
           <div class="form-group">
             <label for="bill-description" class="form-label">Notes / Consumer Number</label>
             <textarea id="bill-description" class="form-textarea" placeholder="Account number, payment portal, or notes..."></textarea>
-          </div>
-
-          <div class="form-group">
-            <label for="bill-file-input" class="form-label">Optional Bill / Receipt PDF (max 200 MB)</label>
-            <input type="file" id="bill-file-input" accept=".pdf,application/pdf" class="form-control">
           </div>
         </div>
         <div class="modal-footer">

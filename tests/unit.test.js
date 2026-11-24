@@ -26,7 +26,13 @@ const { validateDocumentInput } = require('../backend/src/validators/documentVal
 const { validateBillInput } = require('../backend/src/validators/billValidator');
 const { validateWarrantyInput } = require('../backend/src/validators/warrantyValidator');
 const { validateServiceRecordInput } = require('../backend/src/validators/serviceRecordValidator');
-const { analyzeExtractedText } = require('../backend/src/services/ocrService');
+const {
+  analyzeExtractedText,
+  analyzeBillText,
+  analyzeWarrantyText,
+  analyzeServiceRecordText,
+  extractAmountFromText,
+} = require('../backend/src/services/ocrService');
 const { verifyPdfMagicBytes } = require('../backend/src/middleware/uploadMiddleware');
 const { buildIdempotencyKey } = require('../backend/src/services/reminderService');
 const { sendEmail } = require('../backend/src/services/emailService');
@@ -225,6 +231,46 @@ test('OCR analyzer extracts issue/expiry dates from text PDFs and honestly flags
   const scanned = analyzeExtractedText('   ');
   assert.equal(scanned.status, 'no_text_detected');
   assert.match(scanned.message, /scanned/i);
+});
+
+test('Domain-specific OCR analyzers extract Bill, Warranty, and Service Record fields cleanly', () => {
+  // Bill OCR
+  const billOcr = analyzeBillText(
+    'BESCOM Electricity Bill\nConsumer No: 99887766\nBill Date: 05/11/2026\nDue Date: 25/11/2026\nTotal Amount Payable: Rs. 1,450.50'
+  );
+  assert.equal(billOcr.status, 'extracted');
+  assert.equal(billOcr.detectedBillName, 'BESCOM Electricity Bill');
+  assert.equal(billOcr.detectedCategory, 'Electricity');
+  assert.equal(billOcr.detectedAmount, 1450.5);
+  assert.equal(billOcr.detectedDueDate, '2026-11-25');
+  assert.match(billOcr.detectedNotes, /99887766/);
+
+  // Warranty OCR with automatic duration computation ("2 Years Warranty")
+  const warrantyOcr = analyzeWarrantyText(
+    'TAX INVOICE\nProduct Name: MacBook Air M3\nBrand: Apple\nPurchase Date: 15/06/2026\nCoverage: 2 Years Warranty\nSerial No: C02XYZ1234'
+  );
+  assert.equal(warrantyOcr.status, 'extracted');
+  assert.equal(warrantyOcr.detectedProductName, 'MacBook Air M3');
+  assert.equal(warrantyOcr.detectedBrand, 'Apple');
+  assert.equal(warrantyOcr.detectedCategory, 'Electronics');
+  assert.equal(warrantyOcr.detectedPurchaseDate, '2026-06-15');
+  assert.equal(warrantyOcr.detectedWarrantyStartDate, '2026-06-15');
+  assert.equal(warrantyOcr.detectedWarrantyEndDate, '2028-06-14');
+  assert.match(warrantyOcr.detectedNotes, /C02XYZ1234/);
+
+  // Service Record OCR
+  const serviceOcr = analyzeServiceRecordText(
+    'SERVICE INVOICE\nProduct: Daikin Split AC\nService Centre: Daikin Authorized Care Hub\nService Date: 10/10/2026\nNext Service Due: 10/04/2027\nWork Done: Coil wash & gas top-up\nAmount Paid: INR 1,850'
+  );
+  assert.equal(serviceOcr.status, 'extracted');
+  assert.equal(serviceOcr.detectedProductName, 'Daikin Split AC');
+  assert.equal(serviceOcr.detectedServiceCentre, 'Daikin Authorized Care Hub');
+  assert.equal(serviceOcr.detectedServiceDate, '2026-10-10');
+  assert.equal(serviceOcr.detectedNextServiceDate, '2027-04-10');
+  assert.equal(serviceOcr.detectedAmountPaid, 1850);
+  assert.match(serviceOcr.detectedDescription, /Coil wash/i);
+
+  assert.equal(extractAmountFromText('Grand Total: ₹ 2,999.00'), 2999);
 });
 
 test('PDF magic-bytes verification accepts real %PDF- files and rejects disguised files', async () => {

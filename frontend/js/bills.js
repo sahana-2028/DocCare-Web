@@ -1,7 +1,7 @@
 /**
  * DocCare Bill Management Module (frontend/js/bills.js)
- * Features: Add, View, Edit, Delete, Mark Paid (with recurring next-cycle creation),
- * Pending / Paid / Overdue tabs, Search, Filter, Sort, Optional PDF attachment.
+ * Features: Add, View, Edit, Delete, PDF OCR auto-extraction, Mark Paid (removes pending bill & cancels reminders),
+ * Optional manual Next Cycle scheduling for recurring bills, Pending / Paid / Overdue tabs, Search, Filter, Sort.
  */
 
 (function initBillsPage() {
@@ -26,6 +26,7 @@
 
   let bills = [];
   let activeTabStatus = ''; // '', 'Pending', 'Overdue', 'Paid'
+  let selectedBillFile = null;
 
   async function fetchBills() {
     const search = document.getElementById('bill-search')?.value.trim() || '';
@@ -108,7 +109,11 @@
                 ? `<button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${b._id}">
                      <i data-lucide="check-circle"></i> Mark Paid
                    </button>`
-                : ''
+                : b.recurrence?.isRecurring
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-action="next-cycle" data-id="${b._id}" title="Schedule next recurring bill">
+                       <i data-lucide="calendar-plus"></i> Next Cycle
+                     </button>`
+                  : ''
             }
             ${
               b.attachedFile?.fileUrl
@@ -126,11 +131,24 @@
     renderIcons();
   }
 
+  function resetBillPdfUi() {
+    selectedBillFile = null;
+    const input = document.getElementById('bill-file-input');
+    if (input) input.value = '';
+    const label = document.getElementById('bill-file-label');
+    if (label) label.textContent = 'Click or drag a Bill PDF here to attach & auto-extract details';
+    const scanBtn = document.getElementById('bill-scan-ocr-btn');
+    if (scanBtn) scanBtn.disabled = true;
+    document.getElementById('bill-ocr-result')?.classList.add('hidden');
+    document.getElementById('bill-upload-progress')?.classList.add('hidden');
+  }
+
   function openAddModal() {
     document.getElementById('bill-modal-title').textContent = 'Add New Bill';
     document.getElementById('bill-form').reset();
     document.getElementById('bill-id').value = '';
     document.getElementById('bill-frequency-wrap').classList.add('hidden');
+    resetBillPdfUi();
     openModal('bill-modal');
   }
 
@@ -145,14 +163,72 @@
     document.getElementById('bill-frequency').value = b.recurrence?.frequency && b.recurrence.frequency !== 'None' ? b.recurrence.frequency : 'Monthly';
     document.getElementById('bill-frequency-wrap').classList.toggle('hidden', !b.recurrence?.isRecurring);
     document.getElementById('bill-description').value = b.description || '';
-    document.getElementById('bill-file-input').value = '';
+    resetBillPdfUi();
     openModal('bill-modal');
+  }
+
+  async function handleBillOcrScan() {
+    if (!selectedBillFile) return;
+    const scanBtn = document.getElementById('bill-scan-ocr-btn');
+    const ocrBox = document.getElementById('bill-ocr-result');
+    setButtonLoading(scanBtn, true, 'Scanning Bill PDF...');
+
+    try {
+      const fd = new FormData();
+      fd.append('file', selectedBillFile);
+
+      const res = await request('/bills/extract-ocr', { method: 'POST', body: fd });
+      const ocr = res.data.ocr;
+
+      const statusClass = ocr.status === 'extracted' ? 'badge-success' : 'badge-warning';
+      ocrBox.classList.remove('hidden');
+      ocrBox.innerHTML = `
+        <div class="ocr-box-header">
+          <strong>Bill PDF Text &amp; Detail Extraction</strong>
+          <span class="badge ${statusClass}">${escapeHtml(ocr.status)}</span>
+        </div>
+        <p style="color:var(--text-secondary);margin-bottom:10px;">${escapeHtml(ocr.message)}</p>
+        ${
+          ocr.status === 'extracted'
+            ? `
+          <div style="display:grid;gap:6px;margin-bottom:10px;">
+            <div><strong>Detected Bill Name:</strong> ${escapeHtml(ocr.detectedBillName || 'None')}</div>
+            <div><strong>Detected Category:</strong> ${escapeHtml(ocr.detectedCategory || 'None')}</div>
+            <div><strong>Detected Amount:</strong> ${ocr.detectedAmount !== null && ocr.detectedAmount !== undefined ? escapeHtml(formatCurrency(ocr.detectedAmount)) : 'None'}</div>
+            <div><strong>Detected Due Date:</strong> ${escapeHtml(ocr.detectedDueDate || 'None')}</div>
+            ${ocr.detectedNotes ? `<div><strong>Detected Reference:</strong> ${escapeHtml(ocr.detectedNotes)}</div>` : ''}
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="apply-bill-ocr-btn">
+            <i data-lucide="check"></i> Confirm &amp; Fill Detected Values
+          </button>`
+            : ''
+        }
+      `;
+      renderIcons();
+
+      document.getElementById('apply-bill-ocr-btn')?.addEventListener('click', () => {
+        if (ocr.detectedBillName) document.getElementById('bill-name').value = ocr.detectedBillName;
+        if (ocr.detectedCategory) document.getElementById('bill-category').value = ocr.detectedCategory;
+        if (ocr.detectedAmount !== null && ocr.detectedAmount !== undefined) {
+          document.getElementById('bill-amount').value = ocr.detectedAmount;
+        }
+        if (ocr.detectedDueDate) document.getElementById('bill-due-date').value = ocr.detectedDueDate;
+        if (ocr.detectedNotes && !document.getElementById('bill-description').value.trim()) {
+          document.getElementById('bill-description').value = ocr.detectedNotes;
+        }
+        showToast('Detected bill details filled. Please double-check before saving.', 'success');
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setButtonLoading(scanBtn, false);
+    }
   }
 
   async function handleBillSubmit(e) {
     e.preventDefault();
     const id = document.getElementById('bill-id').value;
-    const file = document.getElementById('bill-file-input').files?.[0] || null;
+    const file = selectedBillFile || document.getElementById('bill-file-input').files?.[0] || null;
     if (file) {
       const check = validatePdfFile(file);
       if (!check.valid) {
@@ -174,13 +250,30 @@
     fd.append('description', document.getElementById('bill-description').value.trim());
     if (file) fd.append('file', file);
 
+    const progressWrap = document.getElementById('bill-upload-progress');
+    const progressFill = document.getElementById('bill-upload-fill');
+    const progressPct = document.getElementById('bill-upload-pct');
+    if (file && progressWrap) {
+      progressWrap.classList.remove('hidden');
+      progressFill.style.width = '0%';
+      progressPct.textContent = '0%';
+    }
+
     const saveBtn = document.getElementById('bill-save-btn');
     setButtonLoading(saveBtn, true, 'Saving bill...');
 
     try {
       const endpoint = id ? `/bills/${id}` : '/bills';
       const method = id ? 'PUT' : 'POST';
-      const res = await uploadWithProgress(endpoint, fd, { method });
+      const res = await uploadWithProgress(endpoint, fd, {
+        method,
+        onProgress: (pct) => {
+          if (file && progressFill && progressPct) {
+            progressFill.style.width = `${pct}%`;
+            progressPct.textContent = `${pct}%`;
+          }
+        },
+      });
       showToast(res.message, 'success');
       closeModal('bill-modal');
       fetchBills();
@@ -192,20 +285,36 @@
   }
 
   async function handleMarkPaid(b) {
-    const msg = b.recurrence?.isRecurring
-      ? `Mark "${b.billName}" (${formatCurrency(b.amount, b.currency)}) as Paid? Its reminders will stop and the next ${b.recurrence.frequency} bill cycle will be automatically scheduled.`
-      : `Mark "${b.billName}" (${formatCurrency(b.amount, b.currency)}) as Paid? Pending reminders for this bill will be cancelled.`;
-
     const ok = await showConfirm({
       title: 'Confirm Bill Payment',
-      message: msg,
+      message: `Mark "${b.billName}" (${formatCurrency(b.amount, b.currency)}) as Paid? This will remove it from pending bills and stop its reminders.`,
       confirmText: 'Mark as Paid',
     });
     if (!ok) return;
 
     try {
-      const res = await request(`/bills/${b._id}/pay`, { method: 'PUT', body: {} });
-      showToast(res.message, 'success', 5000);
+      const res = await request(`/bills/${b._id}/pay`, {
+        method: 'PUT',
+        body: { createNextCycle: false },
+      });
+      showToast(res.message, 'success', 4500);
+      fetchBills();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function handleScheduleNextCycle(b) {
+    const ok = await showConfirm({
+      title: 'Schedule Next Billing Cycle?',
+      message: `Create the next ${b.recurrence?.frequency || 'recurring'} pending bill for "${b.billName}" (${formatCurrency(b.amount, b.currency)})?`,
+      confirmText: 'Schedule Next Cycle',
+    });
+    if (!ok) return;
+
+    try {
+      const res = await request(`/bills/${b._id}/next-cycle`, { method: 'POST', body: {} });
+      showToast(res.message, 'success', 4500);
       fetchBills();
     } catch (err) {
       showToast(err.message, 'error');
@@ -230,16 +339,55 @@
     }
   }
 
+  function wireBillDropzone() {
+    const zone = document.getElementById('bill-dropzone');
+    const input = document.getElementById('bill-file-input');
+    const label = document.getElementById('bill-file-label');
+    if (!zone || !input) return;
+
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      zone.classList.add('dragover');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      const file = e.dataTransfer.files?.[0];
+      if (file) onFilePicked(file);
+    });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) onFilePicked(file);
+    });
+
+    function onFilePicked(file) {
+      const check = validatePdfFile(file);
+      if (!check.valid) {
+        showToast(check.message, 'error');
+        input.value = '';
+        return;
+      }
+      selectedBillFile = file;
+      label.textContent = `${file.name} (${formatFileSize(file.size)})`;
+      document.getElementById('bill-scan-ocr-btn').disabled = false;
+      document.getElementById('bill-ocr-result')?.classList.add('hidden');
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuthAndInitShell({
       activeNav: 'bills',
       title: 'Bills & Payments',
-      subtitle: 'Track due dates, recurring bills, and payment history',
+      subtitle: 'Track due dates, PDF bills with OCR extraction, and payment history',
     });
     if (!session) return;
 
     document.getElementById('open-add-bill-btn')?.addEventListener('click', openAddModal);
     document.getElementById('bill-form')?.addEventListener('submit', handleBillSubmit);
+    document.getElementById('bill-scan-ocr-btn')?.addEventListener('click', handleBillOcrScan);
+    wireBillDropzone();
 
     document.getElementById('bill-recurring')?.addEventListener('change', (e) => {
       document.getElementById('bill-frequency-wrap').classList.toggle('hidden', !e.target.checked);
@@ -271,6 +419,7 @@
       if (!bill) return;
 
       if (btn.dataset.action === 'pay') handleMarkPaid(bill);
+      else if (btn.dataset.action === 'next-cycle') handleScheduleNextCycle(bill);
       else if (btn.dataset.action === 'edit') openEditModal(bill);
       else if (btn.dataset.action === 'delete') handleDeleteBill(bill);
     });

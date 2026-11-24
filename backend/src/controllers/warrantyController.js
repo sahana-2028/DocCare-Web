@@ -7,8 +7,49 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateWarrantyInput } = require('../validators/warrantyValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
+const { extractRecordMetadata } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
 const { startOfTodayUtc } = require('../utils/dateUtils');
+
+/**
+ * POST /api/warranties/extract-ocr
+ * Extracts candidate product name, brand, category, purchase/start/end dates, and notes from a PDF.
+ */
+async function extractWarrantyOcr(req, res, next) {
+  try {
+    if (!req.file) {
+      throw new AppError('Please select a PDF file to scan for warranty details.', 400, 'FILE_REQUIRED');
+    }
+
+    const ocrResult = await extractRecordMetadata(req.file.path, 'warranty');
+
+    return sendSuccess(res, {
+      message: ocrResult.message,
+      data: {
+        ocr: {
+          status: ocrResult.status,
+          method: ocrResult.method,
+          detectedProductName: ocrResult.detectedProductName || null,
+          detectedBrand: ocrResult.detectedBrand || null,
+          detectedCategory: ocrResult.detectedCategory || null,
+          detectedPurchaseDate: ocrResult.detectedPurchaseDate || null,
+          detectedWarrantyStartDate: ocrResult.detectedWarrantyStartDate || null,
+          detectedWarrantyEndDate: ocrResult.detectedWarrantyEndDate || null,
+          detectedNotes: ocrResult.detectedNotes || null,
+          detectedDates: ocrResult.detectedDates || [],
+          textPreview: ocrResult.textPreview || '',
+          message: ocrResult.message,
+        },
+      },
+    });
+  } catch (err) {
+    return next(err);
+  } finally {
+    if (req.file?.path) {
+      await removeTempFile(req.file.path);
+    }
+  }
+}
 
 /**
  * POST /api/warranties
@@ -284,6 +325,7 @@ async function deleteWarranty(req, res, next) {
 }
 
 module.exports = {
+  extractWarrantyOcr,
   createWarranty,
   getWarranties,
   getWarrantyById,

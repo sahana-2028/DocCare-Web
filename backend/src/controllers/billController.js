@@ -6,8 +6,47 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateBillInput } = require('../validators/billValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
+const { extractRecordMetadata } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
 const { calculateNextRecurringDate, startOfTodayUtc } = require('../utils/dateUtils');
+
+/**
+ * POST /api/bills/extract-ocr
+ * Extracts candidate bill name, category, amount, due date, and notes from a PDF before saving.
+ */
+async function extractBillOcr(req, res, next) {
+  try {
+    if (!req.file) {
+      throw new AppError('Please select a PDF file to scan for bill details.', 400, 'FILE_REQUIRED');
+    }
+
+    const ocrResult = await extractRecordMetadata(req.file.path, 'bill');
+
+    return sendSuccess(res, {
+      message: ocrResult.message,
+      data: {
+        ocr: {
+          status: ocrResult.status,
+          method: ocrResult.method,
+          detectedBillName: ocrResult.detectedBillName || null,
+          detectedCategory: ocrResult.detectedCategory || null,
+          detectedAmount: ocrResult.detectedAmount ?? null,
+          detectedDueDate: ocrResult.detectedDueDate || null,
+          detectedNotes: ocrResult.detectedNotes || null,
+          detectedDates: ocrResult.detectedDates || [],
+          textPreview: ocrResult.textPreview || '',
+          message: ocrResult.message,
+        },
+      },
+    });
+  } catch (err) {
+    return next(err);
+  } finally {
+    if (req.file?.path) {
+      await removeTempFile(req.file.path);
+    }
+  }
+}
 
 /**
  * POST /api/bills
@@ -284,7 +323,8 @@ async function updateBill(req, res, next) {
 
 /**
  * PUT /api/bills/:id/pay
- * Marks bill Paid, cancels reminders for this bill, and if recurring, creates the next cycle bill.
+ * Marks bill Paid, cancels reminders for this bill, removes any previous pending/overdue
+ * duplicates for the same bill, and only creates a next recurring cycle if explicitly requested.
  */
 async function markBillPaid(req, res, next) {
   try {
@@ -305,8 +345,40 @@ async function markBillPaid(req, res, next) {
     bill.paymentStatus = 'Paid';
     bill.paymentDate = paymentDate;
 
+    // Remove any previous Pending / Overdue entries for this same bill so no stale pending row lingers
+    const escapedBillName = bill.billName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const previousPendingOrClause = [
+      {
+        billName: { $regex: new RegExp(`^${escapedBillName}$`, 'i') },
+        category: bill.category,
+        dueDate: { $lte: bill.dueDate },
+      },
+    ];
+    if (bill.parentBillId) {
+      previousPendingOrClause.push({ _id: bill.parentBillId });
+    }
+
+    const stalePendingBills = await Bill.find({
+      userId: req.user._id,
+      _id: { $ne: bill._id },
+      paymentStatus: { $in: ['Pending', 'Overdue'] },
+      $or: previousPendingOrClause,
+    });
+
+    let removedPreviousPendingCount = 0;
+    for (const stale of stalePendingBills) {
+      await cancelRecordReminders(req.user._id, 'Bill', stale._id);
+      if (stale.attachedFile?.publicId && stale.attachedFile.publicId !== bill.attachedFile?.publicId) {
+        await deletePdfFromCloudinary(stale.attachedFile.publicId);
+      }
+      await Bill.deleteOne({ _id: stale._id, userId: req.user._id });
+      removedPreviousPendingCount += 1;
+    }
+
+    // Only spawn the next recurring cycle when explicitly requested (`createNextCycle: true`),
+    // so marking a bill Paid cleanly removes it from Pending without creating a surprise Pending duplicate.
     let nextBill = null;
-    const shouldCreateNext = req.body.createNextCycle !== false;
+    const shouldCreateNext = req.body.createNextCycle === true;
 
     if (bill.recurrence?.isRecurring && bill.recurrence.frequency !== 'None') {
       const nextDueDate = calculateNextRecurringDate(bill.dueDate, bill.recurrence.frequency);
@@ -352,15 +424,90 @@ async function markBillPaid(req, res, next) {
     // Never remind users about paid bills
     const cancelledReminders = await cancelRecordReminders(req.user._id, 'Bill', bill._id);
 
+    let msg = 'Bill marked as Paid and removed from pending bills.';
+    if (nextBill) {
+      msg = 'Bill marked as Paid, reminders cancelled, and next recurring bill scheduled.';
+    } else if (removedPreviousPendingCount > 0) {
+      msg = `Bill marked as Paid and ${removedPreviousPendingCount} previous pending entry removed.`;
+    }
+
     return sendSuccess(res, {
-      message: nextBill
-        ? 'Bill marked as Paid, reminders cancelled, and next recurring bill scheduled.'
-        : 'Bill marked as Paid and its reminders have been cancelled.',
+      message: msg,
       data: {
         bill,
         nextBill,
         cancelledReminders,
+        removedPreviousPendingCount,
       },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/bills/:id/next-cycle
+ * Explicitly schedules the next cycle for a Paid recurring bill whenever the user chooses.
+ */
+async function scheduleNextCycle(req, res, next) {
+  try {
+    const bill = await Bill.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!bill) {
+      throw new AppError('Bill not found.', 404, 'BILL_NOT_FOUND');
+    }
+    if (!bill.recurrence?.isRecurring || bill.recurrence.frequency === 'None') {
+      throw new AppError('Only recurring bills can schedule a next cycle.', 400, 'NOT_RECURRING');
+    }
+
+    const nextDueDate = bill.recurrence.nextDueDate || calculateNextRecurringDate(bill.dueDate, bill.recurrence.frequency);
+    if (!nextDueDate) {
+      throw new AppError('Could not compute next due date for this bill.', 400, 'VALIDATION_ERROR');
+    }
+
+    const existingNext = await Bill.findOne({
+      userId: req.user._id,
+      parentBillId: bill._id,
+      paymentStatus: { $in: ['Pending', 'Overdue'] },
+    });
+    if (existingNext) {
+      throw new AppError('A pending next cycle for this bill is already scheduled.', 409, 'NEXT_CYCLE_EXISTS');
+    }
+
+    const followingDueDate = calculateNextRecurringDate(nextDueDate, bill.recurrence.frequency);
+    const nextBill = await Bill.create({
+      userId: req.user._id,
+      billName: bill.billName,
+      category: bill.category,
+      amount: bill.amount,
+      currency: bill.currency,
+      dueDate: nextDueDate,
+      paymentDate: null,
+      recurrence: {
+        isRecurring: true,
+        frequency: bill.recurrence.frequency,
+        nextDueDate: followingDueDate,
+      },
+      paymentStatus: nextDueDate < startOfTodayUtc() ? 'Overdue' : 'Pending',
+      description: bill.description,
+      parentBillId: bill._id,
+      reminderConfig: bill.reminderConfig,
+    });
+
+    if (nextBill.reminderConfig?.enabled !== false) {
+      await scheduleRecordReminders({
+        user: req.user,
+        relatedRecordType: 'Bill',
+        relatedRecordId: nextBill._id,
+        recordTitle: `${nextBill.billName} (${nextBill.currency} ${nextBill.amount})`,
+        targetDate: nextBill.dueDate,
+        intervals: nextBill.reminderConfig?.intervals,
+        enabled: true,
+      });
+    }
+
+    return sendCreated(res, {
+      message: `Next ${bill.recurrence.frequency.toLowerCase()} cycle scheduled successfully.`,
+      data: { bill: nextBill },
     });
   } catch (err) {
     return next(err);
@@ -393,10 +540,12 @@ async function deleteBill(req, res, next) {
 }
 
 module.exports = {
+  extractBillOcr,
   createBill,
   getBills,
   getBillById,
   updateBill,
   markBillPaid,
+  scheduleNextCycle,
   deleteBill,
 };

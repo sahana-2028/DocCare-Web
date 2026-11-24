@@ -7,6 +7,9 @@ const { validateObjectId } = require('../middleware/validateMiddleware');
 
 router.use(protect);
 
+// OCR extraction preview before saving
+router.post('/extract-ocr', uploadPdf.single('file'), serviceRecordController.extractServiceOcr);
+
 router.post('/', uploadPdf.single('file'), serviceRecordController.createServiceRecord);
 router.get('/', serviceRecordController.getServiceRecords);
 router.get('/:id', validateObjectId('id'), serviceRecordController.getServiceRecordById);

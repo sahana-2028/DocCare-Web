@@ -1,5 +1,6 @@
 /**
  * DocCare Service Record Management Module (frontend/js/services.js)
+ * Features: Add, Edit, Delete, PDF OCR auto-extraction, Search, Filter, Warranty linking.
  */
 
 (function initServicesPage() {
@@ -12,6 +13,7 @@
     formatDate,
     toInputDate,
     formatCurrency,
+    formatFileSize,
     showToast,
     showConfirm,
     openModal,
@@ -22,6 +24,7 @@
 
   let records = [];
   let userWarranties = [];
+  let selectedServiceFile = null;
 
   async function loadWarrantyOptions() {
     try {
@@ -117,10 +120,23 @@
     renderIcons();
   }
 
+  function resetServicePdfUi() {
+    selectedServiceFile = null;
+    const input = document.getElementById('service-file-input');
+    if (input) input.value = '';
+    const label = document.getElementById('service-file-label');
+    if (label) label.textContent = 'Click or drag a Service Receipt PDF here to attach & auto-extract details';
+    const scanBtn = document.getElementById('service-scan-ocr-btn');
+    if (scanBtn) scanBtn.disabled = true;
+    document.getElementById('service-ocr-result')?.classList.add('hidden');
+    document.getElementById('service-upload-progress')?.classList.add('hidden');
+  }
+
   function openAddModal() {
     document.getElementById('service-modal-title').textContent = 'Add Service Record';
     document.getElementById('service-form').reset();
     document.getElementById('service-id').value = '';
+    resetServicePdfUi();
     openModal('service-modal');
   }
 
@@ -134,14 +150,74 @@
     document.getElementById('service-amount').value = r.amountPaid ?? 0;
     document.getElementById('service-next-date').value = toInputDate(r.nextServiceDate);
     document.getElementById('service-description').value = r.description || '';
-    document.getElementById('service-file-input').value = '';
+    resetServicePdfUi();
     openModal('service-modal');
+  }
+
+  async function handleServiceOcrScan() {
+    if (!selectedServiceFile) return;
+    const scanBtn = document.getElementById('service-scan-ocr-btn');
+    const ocrBox = document.getElementById('service-ocr-result');
+    setButtonLoading(scanBtn, true, 'Scanning Service PDF...');
+
+    try {
+      const fd = new FormData();
+      fd.append('file', selectedServiceFile);
+
+      const res = await request('/service-records/extract-ocr', { method: 'POST', body: fd });
+      const ocr = res.data.ocr;
+
+      const statusClass = ocr.status === 'extracted' ? 'badge-success' : 'badge-warning';
+      ocrBox.classList.remove('hidden');
+      ocrBox.innerHTML = `
+        <div class="ocr-box-header">
+          <strong>Service PDF Text &amp; Detail Extraction</strong>
+          <span class="badge ${statusClass}">${escapeHtml(ocr.status)}</span>
+        </div>
+        <p style="color:var(--text-secondary);margin-bottom:10px;">${escapeHtml(ocr.message)}</p>
+        ${
+          ocr.status === 'extracted'
+            ? `
+          <div style="display:grid;gap:6px;margin-bottom:10px;">
+            <div><strong>Detected Product:</strong> ${escapeHtml(ocr.detectedProductName || 'None')}</div>
+            <div><strong>Detected Service Centre:</strong> ${escapeHtml(ocr.detectedServiceCentre || 'None')}</div>
+            <div><strong>Service Date:</strong> ${escapeHtml(ocr.detectedServiceDate || 'None')}</div>
+            <div><strong>Next Service Date:</strong> ${escapeHtml(ocr.detectedNextServiceDate || 'None')}</div>
+            <div><strong>Amount Paid:</strong> ${ocr.detectedAmountPaid !== null && ocr.detectedAmountPaid !== undefined ? escapeHtml(formatCurrency(ocr.detectedAmountPaid)) : 'None'}</div>
+            ${ocr.detectedDescription ? `<div><strong>Work / Notes:</strong> ${escapeHtml(ocr.detectedDescription)}</div>` : ''}
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="apply-service-ocr-btn">
+            <i data-lucide="check"></i> Confirm &amp; Fill Detected Values
+          </button>`
+            : ''
+        }
+      `;
+      renderIcons();
+
+      document.getElementById('apply-service-ocr-btn')?.addEventListener('click', () => {
+        if (ocr.detectedProductName) document.getElementById('service-product').value = ocr.detectedProductName;
+        if (ocr.detectedServiceCentre) document.getElementById('service-centre').value = ocr.detectedServiceCentre;
+        if (ocr.detectedServiceDate) document.getElementById('service-date').value = ocr.detectedServiceDate;
+        if (ocr.detectedNextServiceDate) document.getElementById('service-next-date').value = ocr.detectedNextServiceDate;
+        if (ocr.detectedAmountPaid !== null && ocr.detectedAmountPaid !== undefined) {
+          document.getElementById('service-amount').value = ocr.detectedAmountPaid;
+        }
+        if (ocr.detectedDescription) {
+          document.getElementById('service-description').value = ocr.detectedDescription;
+        }
+        showToast('Detected service details filled. Please double-check before saving.', 'success');
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setButtonLoading(scanBtn, false);
+    }
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     const id = document.getElementById('service-id').value;
-    const file = document.getElementById('service-file-input').files?.[0] || null;
+    const file = selectedServiceFile || document.getElementById('service-file-input').files?.[0] || null;
     if (file) {
       const check = validatePdfFile(file);
       if (!check.valid) {
@@ -161,12 +237,27 @@
     fd.append('description', document.getElementById('service-description').value.trim());
     if (file) fd.append('file', file);
 
+    const progressWrap = document.getElementById('service-upload-progress');
+    const progressFill = document.getElementById('service-upload-fill');
+    const progressPct = document.getElementById('service-upload-pct');
+    if (file && progressWrap) {
+      progressWrap.classList.remove('hidden');
+      progressFill.style.width = '0%';
+      progressPct.textContent = '0%';
+    }
+
     const btn = document.getElementById('service-save-btn');
     setButtonLoading(btn, true, 'Saving...');
 
     try {
       const res = await uploadWithProgress(id ? `/service-records/${id}` : '/service-records', fd, {
         method: id ? 'PUT' : 'POST',
+        onProgress: (pct) => {
+          if (file && progressFill && progressPct) {
+            progressFill.style.width = `${pct}%`;
+            progressPct.textContent = `${pct}%`;
+          }
+        },
       });
       showToast(res.message, 'success');
       closeModal('service-modal');
@@ -196,16 +287,55 @@
     }
   }
 
+  function wireServiceDropzone() {
+    const zone = document.getElementById('service-dropzone');
+    const input = document.getElementById('service-file-input');
+    const label = document.getElementById('service-file-label');
+    if (!zone || !input) return;
+
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      zone.classList.add('dragover');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      const file = e.dataTransfer.files?.[0];
+      if (file) onFilePicked(file);
+    });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) onFilePicked(file);
+    });
+
+    function onFilePicked(file) {
+      const check = validatePdfFile(file);
+      if (!check.valid) {
+        showToast(check.message, 'error');
+        input.value = '';
+        return;
+      }
+      selectedServiceFile = file;
+      label.textContent = `${file.name} (${formatFileSize(file.size)})`;
+      document.getElementById('service-scan-ocr-btn').disabled = false;
+      document.getElementById('service-ocr-result')?.classList.add('hidden');
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuthAndInitShell({
       activeNav: 'services',
       title: 'Service Records',
-      subtitle: 'Maintain complete maintenance logs & upcoming service schedules',
+      subtitle: 'Maintain complete maintenance logs, PDF OCR extraction & upcoming service schedules',
     });
     if (!session) return;
 
     document.getElementById('open-add-service-btn')?.addEventListener('click', openAddModal);
     document.getElementById('service-form')?.addEventListener('submit', handleSubmit);
+    document.getElementById('service-scan-ocr-btn')?.addEventListener('click', handleServiceOcrScan);
+    wireServiceDropzone();
 
     let timer = null;
     document.getElementById('service-search')?.addEventListener('input', () => {

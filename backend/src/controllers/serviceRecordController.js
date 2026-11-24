@@ -6,7 +6,47 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateServiceRecordInput } = require('../validators/serviceRecordValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
+const { extractRecordMetadata } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
+
+/**
+ * POST /api/service-records/extract-ocr
+ * Extracts candidate product name, service centre, service date, next service date, amount & notes from a PDF.
+ */
+async function extractServiceOcr(req, res, next) {
+  try {
+    if (!req.file) {
+      throw new AppError('Please select a PDF file to scan for service details.', 400, 'FILE_REQUIRED');
+    }
+
+    const ocrResult = await extractRecordMetadata(req.file.path, 'service');
+
+    return sendSuccess(res, {
+      message: ocrResult.message,
+      data: {
+        ocr: {
+          status: ocrResult.status,
+          method: ocrResult.method,
+          detectedProductName: ocrResult.detectedProductName || null,
+          detectedServiceCentre: ocrResult.detectedServiceCentre || null,
+          detectedServiceDate: ocrResult.detectedServiceDate || null,
+          detectedNextServiceDate: ocrResult.detectedNextServiceDate || null,
+          detectedAmountPaid: ocrResult.detectedAmountPaid ?? null,
+          detectedDescription: ocrResult.detectedDescription || null,
+          detectedDates: ocrResult.detectedDates || [],
+          textPreview: ocrResult.textPreview || '',
+          message: ocrResult.message,
+        },
+      },
+    });
+  } catch (err) {
+    return next(err);
+  } finally {
+    if (req.file?.path) {
+      await removeTempFile(req.file.path);
+    }
+  }
+}
 
 /**
  * POST /api/service-records
@@ -250,6 +290,7 @@ async function deleteServiceRecord(req, res, next) {
 }
 
 module.exports = {
+  extractServiceOcr,
   createServiceRecord,
   getServiceRecords,
   getServiceRecordById,
