@@ -191,7 +191,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.ok(userBToken);
   });
 
-  it('3. Login (2FA Email OTP, Expired OTP), Forgot/Reset Password, and Profile OTP Updates (Email/Phone/Password)', async (t) => {
+  it('3. Direct Login (No OTP), Forgot/Reset Password with Email OTP (including Expired OTP), and Profile OTP Updates', async (t) => {
     if (!dbAvailable) return t.skip('No MongoDB test instance available');
 
     // Incorrect password rejected
@@ -201,36 +201,17 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(badLogin.status, 401);
 
-    // Correct password triggers 2FA Email OTP
+    // Correct password logs straight into Dashboard with NO OTP generated or required
     const goodLogin = await apiFetch('/login', {
       method: 'POST',
       body: { identifier: '+919876543210', password: 'StrongPassword@123' },
     });
     assert.equal(goodLogin.status, 200);
-    assert.equal(goodLogin.json.data.requiresTwoStep, true);
-    assert.equal(goodLogin.json.data.identifier, 'alice@example.com');
-    assert.ok(goodLogin.json.data._testOtp);
-
-    // Simulate expired OTP
-    await User.updateOne({ email: 'alice@example.com' }, { $set: { 'otp.expiresAt': new Date(Date.now() - 10000) } });
-    const expiredRes = await apiFetch('/auth/verify-otp', {
-      method: 'POST',
-      body: { identifier: 'alice@example.com', otp: goodLogin.json.data._testOtp, type: 'login_2fa' },
-    });
-    assert.equal(expiredRes.status, 400);
-    assert.equal(expiredRes.json.code, 'OTP_EXPIRED');
-
-    // Fresh login OTP verification succeeds
-    const freshLogin = await apiFetch('/login', {
-      method: 'POST',
-      body: { identifier: 'alice@example.com', password: 'StrongPassword@123' },
-    });
-    const verifyLoginOtp = await apiFetch('/auth/verify-otp', {
-      method: 'POST',
-      body: { identifier: 'alice@example.com', otp: freshLogin.json.data._testOtp, type: 'login_2fa' },
-    });
-    assert.equal(verifyLoginOtp.status, 200);
-    assert.ok(verifyLoginOtp.json.data.token);
+    assert.equal(goodLogin.json.data.requiresTwoStep, undefined);
+    assert.equal(goodLogin.json.data._testOtp, undefined);
+    assert.ok(goodLogin.json.data.token);
+    assert.match(goodLogin.setCookie, /doccare_token=/);
+    userAToken = goodLogin.json.data.token;
 
     // Profile Update 1: Change Password requires OTP sent to current registered email
     const reqPassChange = await apiFetch('/profile/change-password', {
@@ -293,7 +274,20 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(verifyEmailChange.status, 200);
     assert.equal(verifyEmailChange.json.data.user.email, 'alice.new@example.com');
 
-    // Forgot Password -> Verify Reset OTP -> Reset Password -> Login with New Password
+    // Forgot Password -> Expired OTP rejected -> Fresh OTP -> Verify Reset OTP -> Reset Password -> Direct Login
+    const forgotExpired = await apiFetch('/auth/forgot-password', {
+      method: 'POST',
+      body: { identifier: 'alice.new@example.com' },
+    });
+    assert.equal(forgotExpired.status, 200);
+    await User.updateOne({ email: 'alice.new@example.com' }, { $set: { 'otp.expiresAt': new Date(Date.now() - 10000) } });
+    const expiredReset = await apiFetch('/auth/verify-reset-otp', {
+      method: 'POST',
+      body: { identifier: 'alice.new@example.com', otp: forgotExpired.json.data._testOtp },
+    });
+    assert.equal(expiredReset.status, 400);
+    assert.equal(expiredReset.json.code, 'OTP_EXPIRED');
+
     const forgot = await apiFetch('/auth/forgot-password', {
       method: 'POST',
       body: { identifier: 'alice.new@example.com' },
@@ -317,7 +311,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(reset.status, 200);
 
-    // Old password fails; new password succeeds
+    // Old password fails; new password logs straight in without OTP
     const oldPassLogin = await apiFetch('/login', {
       method: 'POST',
       body: { identifier: 'alice.new@example.com', password: 'UpdatedPassword@789' },
@@ -329,6 +323,7 @@ describe('DocCare End-to-End API Integration Suite', () => {
       body: { identifier: 'alice.new@example.com', password: 'BrandNewPassword@999' },
     });
     assert.equal(newPassLogin.status, 200);
+    assert.ok(newPassLogin.json.data.token);
   });
 
   it('4. Document CRUD, PDF Validation, Under Updation, and In-Place Replacement (No Duplicate)', async (t) => {
@@ -403,11 +398,15 @@ describe('DocCare End-to-End API Integration Suite', () => {
     assert.equal(dl.status, 200);
     assert.equal(dl.json.data.viewUrl, 'https://res.cloudinary.com/demo/raw/upload/passport_v2.pdf');
 
-    // User B cannot access, edit, download, or delete User A's document!
+    // User B cannot access, edit, download, stream PDF, or delete User A's document!
     const crossGet = await apiFetch(`/documents/${docAId}`, { token: userBToken });
     assert.equal(crossGet.status, 404);
     const crossDl = await apiFetch(`/documents/${docAId}/download`, { token: userBToken });
     assert.equal(crossDl.status, 404);
+    const crossStream = await apiFetch(`/files/documents/${docAId}`, { token: userBToken });
+    assert.equal(crossStream.status, 404);
+    const unauthStream = await apiFetch(`/files/documents/${docAId}`);
+    assert.equal(unauthStream.status, 401);
     const crossDel = await apiFetch(`/documents/${docAId}`, { method: 'DELETE', token: userBToken });
     assert.equal(crossDel.status, 404);
   });
@@ -708,8 +707,16 @@ describe('DocCare End-to-End API Integration Suite', () => {
     });
     assert.equal(setupRes.status, 200);
     assert.ok(setupRes.json.data.shareUrl.includes('emergency-view.html?token='));
+    assert.ok(setupRes.json.data.qrImageUrl, 'Must return a QR image URL included in the emergency email');
     const token1 = new URL(setupRes.json.data.shareUrl).searchParams.get('token');
     assert.ok(token1);
+
+    // 4b. Verify scannable PNG QR endpoint returns a genuine PNG image for active token
+    const qrRes = await fetch(`${baseUrl}/emergency/shared/${encodeURIComponent(token1)}/qr.png`);
+    assert.equal(qrRes.status, 200);
+    assert.equal(qrRes.headers.get('content-type'), 'image/png');
+    const qrBuf = Buffer.from(await qrRes.arrayBuffer());
+    assert.equal(qrBuf.subarray(0, 4).toString('hex'), '89504e47', 'QR endpoint must return valid PNG bytes');
 
     // 5. Public status check works without login and leaks zero docs
     const status1 = await apiFetch(`/emergency/shared/${token1}/status`);

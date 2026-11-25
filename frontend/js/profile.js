@@ -78,13 +78,11 @@
   function populateSettingsUI(user, serviceStatus) {
     const emailToggle = document.getElementById('pref-email');
     const inAppToggle = document.getElementById('pref-inapp');
-    const twoFaToggle = document.getElementById('pref-2fa');
     const darkToggle = document.getElementById('pref-dark-mode');
     const tzSelect = document.getElementById('pref-timezone');
 
     if (emailToggle) emailToggle.checked = user.notificationPreferences?.email !== false;
     if (inAppToggle) inAppToggle.checked = user.notificationPreferences?.inApp !== false;
-    if (twoFaToggle) twoFaToggle.checked = user.security?.twoFactorEnabled !== false;
     if (darkToggle) darkToggle.checked = user.theme === 'dark';
 
     if (tzSelect) {
@@ -297,7 +295,6 @@
               inApp: document.getElementById('pref-inapp').checked,
             },
             timezone: document.getElementById('pref-timezone').value,
-            twoFactorEnabled: document.getElementById('pref-2fa').checked,
             theme: selectedTheme,
           },
         });

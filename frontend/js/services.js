@@ -8,6 +8,7 @@
     request,
     uploadWithProgress,
     validatePdfFile,
+    buildFileViewUrl,
     requireAuthAndInitShell,
     escapeHtml,
     formatDate,
@@ -106,7 +107,7 @@
           <div class="actions-cell">
             ${
               r.attachedFile?.fileUrl
-                ? `<a href="${escapeHtml(r.attachedFile.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Service Receipt PDF"><i data-lucide="file-text"></i></a>`
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-action="view-pdf" data-id="${r._id}" title="View Service Receipt PDF"><i data-lucide="eye"></i> View</button>`
                 : ''
             }
             <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${r._id}" title="Edit"><i data-lucide="pencil"></i></button>
@@ -269,6 +270,34 @@
     }
   }
 
+  function openServicePdfModal(r) {
+    const titleEl = document.getElementById('service-view-title');
+    const body = document.getElementById('service-view-body');
+    const inlineUrl = buildFileViewUrl('service-records', r._id);
+    const downloadUrl = buildFileViewUrl('service-records', r._id, { download: true });
+
+    if (titleEl) titleEl.textContent = `${r.productName} – Service Receipt Preview`;
+    body.innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-item"><label>Product</label><span>${escapeHtml(r.productName)}</span></div>
+        <div class="detail-item"><label>Service Centre</label><span>${escapeHtml(r.serviceCentre)}</span></div>
+        <div class="detail-item"><label>Service Date</label><span>${formatDate(r.serviceDate)}</span></div>
+        <div class="detail-item"><label>Amount Paid</label><span>${escapeHtml(formatCurrency(r.amountPaid))}</span></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+          <i data-lucide="external-link"></i> Open PDF in New Tab
+        </a>
+        <a href="${escapeHtml(downloadUrl)}" class="btn btn-outline btn-sm">
+          <i data-lucide="download"></i> Download PDF
+        </a>
+      </div>
+      <iframe src="${escapeHtml(inlineUrl)}" class="pdf-preview-frame" title="Service Receipt PDF Preview"></iframe>
+    `;
+    openModal('service-view-modal');
+    renderIcons();
+  }
+
   async function handleDelete(r) {
     const ok = await showConfirm({
       title: 'Delete Service Record?',
@@ -349,7 +378,8 @@
       if (!btn) return;
       const rec = records.find((x) => x._id === btn.dataset.id);
       if (!rec) return;
-      if (btn.dataset.action === 'edit') openEditModal(rec);
+      if (btn.dataset.action === 'view-pdf') openServicePdfModal(rec);
+      else if (btn.dataset.action === 'edit') openEditModal(rec);
       else if (btn.dataset.action === 'delete') handleDelete(rec);
     });
 

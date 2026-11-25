@@ -9,6 +9,7 @@
     request,
     uploadWithProgress,
     validatePdfFile,
+    buildFileViewUrl,
     requireAuthAndInitShell,
     escapeHtml,
     formatDate,
@@ -95,7 +96,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-action="view" data-id="${w._id}"><i data-lucide="eye"></i> View</button>
             ${
               w.attachedFile?.fileUrl
-                ? `<a href="${escapeHtml(w.attachedFile.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Invoice/Warranty PDF"><i data-lucide="file-text"></i></a>`
+                ? `<a href="${escapeHtml(buildFileViewUrl('warranties', w._id))}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Open Invoice / Warranty PDF"><i data-lucide="file-text"></i></a>`
                 : ''
             }
             <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${w._id}" title="Edit"><i data-lucide="pencil"></i></button>
@@ -213,6 +214,9 @@
       const res = await request(`/warranties/${id}`);
       const { warranty: w, serviceHistory } = res.data;
 
+      const inlinePdfUrl = w.attachedFile?.fileUrl ? buildFileViewUrl('warranties', w._id) : '';
+      const downloadPdfUrl = w.attachedFile?.fileUrl ? buildFileViewUrl('warranties', w._id, { download: true }) : '';
+
       body.innerHTML = `
         <div class="detail-grid">
           <div class="detail-item"><label>Product</label><span>${escapeHtml(w.productName)}</span></div>
@@ -224,8 +228,12 @@
         </div>
         ${w.description ? `<p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:14px;">${escapeHtml(w.description)}</p>` : ''}
         ${
-          w.attachedFile?.fileUrl
-            ? `<div style="margin-bottom:16px;"><a href="${escapeHtml(w.attachedFile.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm"><i data-lucide="external-link"></i> Open Attached Invoice / Warranty PDF</a></div>`
+          inlinePdfUrl
+            ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+                 <a href="${escapeHtml(inlinePdfUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm"><i data-lucide="external-link"></i> Open PDF in New Tab</a>
+                 <a href="${escapeHtml(downloadPdfUrl)}" class="btn btn-outline btn-sm"><i data-lucide="download"></i> Download PDF</a>
+               </div>
+               <iframe src="${escapeHtml(inlinePdfUrl)}" class="pdf-preview-frame" title="Warranty PDF Preview"></iframe>`
             : ''
         }
         <h4 style="font-size:0.92rem;margin-bottom:8px;">Linked Service History (${serviceHistory.length})</h4>

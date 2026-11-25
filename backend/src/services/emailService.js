@@ -176,34 +176,43 @@ async function sendReminderEmail({ to, username, title, message }) {
   return sendEmail({ to, subject, text, html });
 }
 
-async function sendEmergencyLinkEmail({ to, trustedName, ownerName, shareUrl, isReset = false, expiresAt = null }) {
+async function sendEmergencyLinkEmail({ to, trustedName, ownerName, shareUrl, qrImageUrl = null, isReset = false, expiresAt = null }) {
   const safeOwner = ownerName || 'A DocCare user';
   const greetingName = trustedName || 'Trusted Contact';
   const subject = isReset
-    ? `Updated Emergency Vault Link from ${safeOwner} (DocCare)`
-    : `Emergency Vault Access Link from ${safeOwner} (DocCare)`;
+    ? `Updated Emergency Vault Link & QR Code from ${safeOwner} (DocCare)`
+    : `Emergency Vault Access Link & QR Code from ${safeOwner} (DocCare)`;
   const expiryText = expiresAt
-    ? `This link is active until ${new Date(expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`
-    : 'This link stays active indefinitely until revoked, and always shows the latest pinned emergency documents automatically.';
+    ? `This link and QR code are active until ${new Date(expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`
+    : 'This link and QR code stay active indefinitely until revoked, and always show the latest pinned emergency documents automatically.';
 
   const introText = isReset
-    ? `${safeOwner} has reset their Emergency Vault PIN and generated a new secure link for you. Any previous Emergency Vault link has been deactivated.`
+    ? `${safeOwner} has reset their Emergency Vault PIN and generated a new secure link and QR code for you. Any previous Emergency Vault link or QR code has been deactivated.`
     : `${safeOwner} has added you as their trusted Emergency Contact on DocCare and shared access to their Emergency Medical & ID Vault.`;
 
-  const text = `Hi ${greetingName},\n\n${introText}\n\nEmergency Vault Link:\n${shareUrl}\n\nIMPORTANT FOR SECURITY: The secret Family Access PIN is NOT included in this email. Please ask ${safeOwner} directly for the PIN so you can unlock their emergency documents whenever needed.\n\n${expiryText}\n\nPlease save this email safely in case of an emergency.`;
+  const text = `Hi ${greetingName},\n\n${introText}\n\nEmergency Vault Link:\n${shareUrl}\n${qrImageUrl ? `\nScannable QR Code Image:\n${qrImageUrl}\n` : ''}\nIMPORTANT FOR SECURITY: The secret Family Access PIN is NOT included in this email. Please ask ${safeOwner} directly for the PIN so you can unlock their emergency documents whenever needed.\n\n${expiryText}\n\nPlease save this email safely in case of an emergency.`;
+
+  const qrBlockHtml = qrImageUrl
+    ? `<div style="margin:20px auto;padding:18px 16px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;text-align:center;max-width:260px;">
+         <img src="${qrImageUrl}" alt="Emergency Vault QR Code" width="200" height="200" style="display:block;margin:0 auto;border:0;outline:none;text-decoration:none;" />
+         <div style="margin-top:10px;font-size:13px;font-weight:700;color:#0F172A;">Scan QR Code to Open Vault</div>
+         <div style="margin-top:3px;font-size:11px;color:#64748B;">Scan with any phone camera, then enter the secret Family PIN</div>
+       </div>`
+    : '';
 
   const html = buildEmailHtml({
-    title: isReset ? 'Updated Emergency Vault Access Link' : 'Emergency Vault Access Link',
+    title: isReset ? 'Updated Emergency Vault Access Link & QR Code' : 'Emergency Vault Access Link & QR Code',
     bodyHtml: `<p>Hi ${greetingName},</p>
       <p>${introText}</p>
       <div style="margin:20px 0;text-align:center;">
         <a href="${shareUrl}" style="display:inline-block;padding:12px 24px;background:#DC2626;color:#FFFFFF;text-decoration:none;border-radius:10px;font-weight:600;font-size:14px;">Open Emergency Vault</a>
       </div>
+      ${qrBlockHtml}
       <p style="font-size:13px;color:#475569;word-break:break-all;">Direct link: <a href="${shareUrl}" style="color:#007AFF;">${shareUrl}</a></p>
       <div style="margin-top:16px;padding:12px 14px;background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;font-size:13px;color:#991B1B;">
         <strong>Security Note:</strong> For your safety, the secret Family PIN is <strong>not</strong> included in this email. Please get the PIN directly from ${safeOwner}.
       </div>`,
-    footerNote: `${expiryText} Save this email safely — you can unlock the latest pinned emergency documents anytime without needing ${safeOwner}'s password or OTP.`,
+    footerNote: `${expiryText} Save this email safely — you can scan the QR code or open the link anytime to unlock the latest pinned emergency documents without needing ${safeOwner}'s password or OTP.`,
   });
 
   return sendEmail({ to, subject, text, html });

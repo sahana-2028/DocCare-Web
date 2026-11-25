@@ -11,6 +11,7 @@
 (function initEmergencyVaultPage() {
   const {
     request,
+    buildFileViewUrl,
     requireAuthAndInitShell,
     escapeHtml,
     formatDate,
@@ -135,7 +136,7 @@
       resetNotice.classList.add('hidden');
       cancelResetBtn.classList.add('hidden');
       if (submitBtn) {
-        submitBtn.innerHTML = '<i data-lucide="send"></i> Set Secret PIN &amp; Email Link';
+        submitBtn.innerHTML = '<i data-lucide="send"></i> Set Secret PIN &amp; Email Link + QR';
       }
     }
 
@@ -260,17 +261,22 @@
     try {
       const res = await request(`/documents/${docId}/download`);
       const d = res.data;
+      const inlineUrl = buildFileViewUrl('documents', docId);
+      const downloadUrl = buildFileViewUrl('documents', docId, { download: true });
       titleEl.textContent = d.documentName || 'Document Preview';
       body.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
           <span style="font-size:0.86rem;color:var(--text-secondary);">${escapeHtml(d.fileName)} &bull; ${formatFileSize(d.fileSize)}</span>
-          <a href="${escapeHtml(d.downloadUrl || d.viewUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
-            <i data-lucide="download"></i> Download PDF
-          </a>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+              <i data-lucide="external-link"></i> Open in New Tab
+            </a>
+            <a href="${escapeHtml(downloadUrl)}" class="btn btn-primary btn-sm">
+              <i data-lucide="download"></i> Download PDF
+            </a>
+          </div>
         </div>
-        <div class="pdf-preview-frame">
-          <iframe src="${escapeHtml(d.viewUrl)}" title="Emergency PDF Preview"></iframe>
-        </div>`;
+        <iframe src="${escapeHtml(inlineUrl)}" class="pdf-preview-frame" title="Emergency PDF Preview"></iframe>`;
       renderIcons();
     } catch (err) {
       body.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
@@ -278,13 +284,8 @@
   }
 
   async function downloadDoc(docId) {
-    try {
-      const res = await request(`/documents/${docId}/download`);
-      const url = res.data.downloadUrl || res.data.viewUrl;
-      if (url) window.open(url, '_blank', 'noopener');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+    const url = buildFileViewUrl('documents', docId, { download: true });
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   async function toggleEmergency(docId, nextVal) {
@@ -389,7 +390,7 @@
       document.getElementById('ev-reset-notice').classList.remove('hidden');
       document.getElementById('ev-cancel-reset-btn').classList.remove('hidden');
       const btn = document.getElementById('ev-setup-submit-btn');
-      btn.innerHTML = '<i data-lucide="refresh-cw"></i> Save New PIN &amp; Email New Link';
+      btn.innerHTML = '<i data-lucide="refresh-cw"></i> Save New PIN &amp; Email New Link + QR';
       document.getElementById('ev-pin-input').value = '';
       document.getElementById('ev-pin-input').focus();
       renderIcons();

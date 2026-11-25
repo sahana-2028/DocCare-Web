@@ -208,6 +208,20 @@
     </div>
   </div>
 
+  <!-- View Bill Details & PDF Preview Modal -->
+  <div id="bill-view-modal" class="modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="bill-view-title">Bill PDF Preview</h3>
+        <button type="button" class="modal-close" data-close-modal="bill-view-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="bill-view-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="bill-view-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="../js/config.js"></script>
   <script src="../js/api.js"></script>

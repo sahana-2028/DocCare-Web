@@ -12,6 +12,7 @@
     request,
     uploadWithProgress,
     validatePdfFile,
+    buildFileViewUrl,
     requireAuthAndInitShell,
     escapeHtml,
     formatDate,
@@ -399,6 +400,10 @@
       const res = await request(`/documents/${docId}`);
       const { document: doc, reminders } = res.data;
 
+      const inlinePdfUrl = buildFileViewUrl('documents', doc._id);
+      const downloadPdfUrl = buildFileViewUrl('documents', doc._id, { download: true });
+      const originalPdfUrl = doc.originalFileUrl ? buildFileViewUrl('documents', doc._id, { version: 'original' }) : '';
+
       body.innerHTML = `
         <div class="detail-grid">
           <div class="detail-item"><label>Document Name</label><span>${escapeHtml(doc.documentName)}</span></div>
@@ -415,19 +420,19 @@
             : ''
         }
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
-          <a href="${escapeHtml(doc.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+          <a href="${escapeHtml(inlinePdfUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
             <i data-lucide="external-link"></i> Open PDF in New Tab
           </a>
-          <button type="button" class="btn btn-outline btn-sm" id="modal-download-btn">
+          <a href="${escapeHtml(downloadPdfUrl)}" class="btn btn-outline btn-sm">
             <i data-lucide="download"></i> Download PDF
-          </button>
+          </a>
           ${
-            doc.originalFileUrl
-              ? `<a href="${escapeHtml(doc.originalFileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm"><i data-lucide="file-check"></i> View Preserved Original</a>`
+            originalPdfUrl
+              ? `<a href="${escapeHtml(originalPdfUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm"><i data-lucide="file-check"></i> View Preserved Original</a>`
               : ''
           }
         </div>
-        <iframe src="${escapeHtml(doc.fileUrl)}" class="pdf-preview-frame" title="PDF Preview"></iframe>
+        <iframe src="${escapeHtml(inlinePdfUrl)}" class="pdf-preview-frame" title="PDF Preview"></iframe>
         <h4 style="font-size:0.92rem;margin-bottom:8px;">Scheduled Reminders (${reminders.length})</h4>
         ${
           reminders.length
@@ -449,12 +454,12 @@
             ? `<h4 style="font-size:0.92rem;margin:16px 0 8px;">Previous Versions (${doc.versionHistory.length})</h4>
                <div class="item-list">${doc.versionHistory
                  .map(
-                   (v) => `<div class="item-row">
+                   (v, idx) => `<div class="item-row">
                      <div class="item-row-main">
                        <div class="item-row-title">${escapeHtml(v.fileName || 'Previous PDF')}</div>
                        <div class="item-row-meta">Replaced ${formatDate(v.replacedAt)} &bull; ${escapeHtml(v.notes || '')}</div>
                      </div>
-                     <a href="${escapeHtml(v.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Open</a>
+                     <a href="${escapeHtml(buildFileViewUrl('documents', doc._id, { versionIndex: idx }))}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Open</a>
                    </div>`
                  )
                  .join('')}</div>`
@@ -462,20 +467,14 @@
         }
       `;
       renderIcons();
-
-      document.getElementById('modal-download-btn')?.addEventListener('click', () => triggerDownload(doc._id));
     } catch (err) {
       body.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message)}</div>`;
     }
   }
 
   async function triggerDownload(docId) {
-    try {
-      const res = await request(`/documents/${docId}/download`);
-      window.open(res.data.downloadUrl || res.data.viewUrl, '_blank', 'noopener,noreferrer');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+    const url = buildFileViewUrl('documents', docId, { download: true });
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   async function handleUnderUpdationToggle(doc) {

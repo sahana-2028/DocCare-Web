@@ -155,6 +155,20 @@
     </div>
   </div>
 
+  <!-- View Service Receipt PDF Preview Modal -->
+  <div id="service-view-modal" class="modal-backdrop">
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="service-view-title">Service Record PDF Preview</h3>
+        <button type="button" class="modal-close" data-close-modal="service-view-modal" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div id="service-view-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="service-view-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="../js/config.js"></script>
   <script src="../js/api.js"></script>

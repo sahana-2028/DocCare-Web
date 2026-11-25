@@ -35,6 +35,21 @@
   }
 
   /**
+   * Builds an authenticated same-origin PDF viewer/download URL routed through
+   * GET /api/files/:recordType/:id so PDFs always render cleanly inline in the browser.
+   */
+  function buildFileViewUrl(recordType, recordId, { download = false, version = '', versionIndex = null } = {}) {
+    const q = new URLSearchParams();
+    if (download) q.set('download', '1');
+    if (version) q.set('version', version);
+    if (versionIndex !== null && versionIndex !== undefined) q.set('versionIndex', String(versionIndex));
+    const token = getStoredToken();
+    if (token) q.set('token', token);
+    const qs = q.toString();
+    return `${API_BASE()}/files/${encodeURIComponent(recordType)}/${encodeURIComponent(recordId)}${qs ? `?${qs}` : ''}`;
+  }
+
+  /**
    * Standard Fetch API wrapper returning parsed JSON or throwing a structured Error.
    */
   async function request(endpoint, { method = 'GET', body = null, headers = {}, auth = true } = {}) {
@@ -606,6 +621,7 @@
     setStoredToken,
     getStoredToken,
     clearSession,
+    buildFileViewUrl,
     escapeHtml,
     formatDate,
     formatDateTime,

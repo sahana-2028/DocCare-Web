@@ -9,6 +9,7 @@
     request,
     uploadWithProgress,
     validatePdfFile,
+    buildFileViewUrl,
     requireAuthAndInitShell,
     escapeHtml,
     formatDate,
@@ -117,7 +118,7 @@
             }
             ${
               b.attachedFile?.fileUrl
-                ? `<a href="${escapeHtml(b.attachedFile.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Open Bill PDF"><i data-lucide="file-text"></i></a>`
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-action="view-pdf" data-id="${b._id}" title="View Bill PDF"><i data-lucide="eye"></i> View</button>`
                 : ''
             }
             <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${b._id}" title="Edit"><i data-lucide="pencil"></i></button>
@@ -284,6 +285,34 @@
     }
   }
 
+  function openBillPdfModal(b) {
+    const titleEl = document.getElementById('bill-view-title');
+    const body = document.getElementById('bill-view-body');
+    const inlineUrl = buildFileViewUrl('bills', b._id);
+    const downloadUrl = buildFileViewUrl('bills', b._id, { download: true });
+
+    if (titleEl) titleEl.textContent = `${b.billName} – PDF Preview`;
+    body.innerHTML = `
+      <div class="detail-grid">
+        <div class="detail-item"><label>Bill Name</label><span>${escapeHtml(b.billName)}</span></div>
+        <div class="detail-item"><label>Category</label><span>${escapeHtml(b.category)}</span></div>
+        <div class="detail-item"><label>Amount</label><span>${escapeHtml(formatCurrency(b.amount, b.currency))}</span></div>
+        <div class="detail-item"><label>Due Date</label><span>${formatDate(b.dueDate)}</span></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+          <i data-lucide="external-link"></i> Open PDF in New Tab
+        </a>
+        <a href="${escapeHtml(downloadUrl)}" class="btn btn-outline btn-sm">
+          <i data-lucide="download"></i> Download PDF
+        </a>
+      </div>
+      <iframe src="${escapeHtml(inlineUrl)}" class="pdf-preview-frame" title="Bill PDF Preview"></iframe>
+    `;
+    openModal('bill-view-modal');
+    renderIcons();
+  }
+
   async function handleMarkPaid(b) {
     const ok = await showConfirm({
       title: 'Confirm Bill Payment',
@@ -420,6 +449,7 @@
 
       if (btn.dataset.action === 'pay') handleMarkPaid(bill);
       else if (btn.dataset.action === 'next-cycle') handleScheduleNextCycle(bill);
+      else if (btn.dataset.action === 'view-pdf') openBillPdfModal(bill);
       else if (btn.dataset.action === 'edit') openEditModal(bill);
       else if (btn.dataset.action === 'delete') handleDeleteBill(bill);
     });

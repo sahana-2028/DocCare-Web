@@ -78,9 +78,7 @@
           <a href="${escapeHtml(downloadUrl)}" class="btn btn-primary btn-sm"><i data-lucide="download"></i> Download PDF</a>
         </div>
       </div>
-      <div class="pdf-preview-frame">
-        <iframe src="${escapeHtml(inlineUrl)}" title="Emergency PDF Preview"></iframe>
-      </div>`;
+      <iframe src="${escapeHtml(inlineUrl)}" class="pdf-preview-frame" title="Emergency PDF Preview"></iframe>`;
 
     modal.classList.add('open');
     renderIcons();

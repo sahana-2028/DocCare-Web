@@ -90,7 +90,7 @@ async function register(req, res, next) {
       isEmailVerified: true,
       isPhoneVerified: false,
       security: {
-        twoFactorEnabled: true,
+        twoFactorEnabled: false,
         lastLoginAt: new Date(),
       },
     });
@@ -133,35 +133,7 @@ async function login(req, res, next) {
       throw new AppError('Invalid email/phone or password.', 401, 'INVALID_CREDENTIALS');
     }
 
-    // Two-step login verification (enabled by default; configurable in Settings)
-    // OTP is always sent to the user's registered email address.
-    const twoFactorEnabled = user.security?.twoFactorEnabled !== false;
-    if (twoFactorEnabled) {
-      const otpResult = await issueAndSendOtp(user, {
-        type: 'login_2fa',
-        targetEmail: user.email,
-        ttlMinutes: 10,
-      });
-
-      const msg = otpResult.delivery.anyDelivered
-        ? 'Password verified. A 6-digit login OTP has been sent to your registered email.'
-        : 'Password verified, but email delivery is not configured in backend/.env so the login OTP could not be emailed.';
-
-      return sendSuccess(res, {
-        statusCode: 200,
-        message: msg,
-        data: {
-          requiresTwoStep: true,
-          otpType: 'login_2fa',
-          identifier: user.email,
-          otpExpiresAt: otpResult.expiresAt,
-          delivery: otpResult.delivery,
-          ...(otpResult._testOtp ? { _testOtp: otpResult._testOtp } : {}),
-        },
-      });
-    }
-
-    // Direct login if two-step is turned off by user in Settings
+    // Direct sign-in straight into Dashboard (no login OTP required; OTP is reserved for password changes/resets)
     user.isEmailVerified = true;
     user.status = 'active';
     user.security = user.security || {};

@@ -1,13 +1,18 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const validator = require('validator');
+const QRCode = require('qrcode');
 const User = require('../../../database/models/User');
 const Document = require('../../../database/models/Document');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/apiResponse');
 const { sendEmergencyLinkEmail } = require('../services/emailService');
 const { dispatchNotification } = require('../services/notificationService');
-const { buildDownloadUrl } = require('../services/storageService');
+const {
+  fetchPdfBufferFromCloudinary,
+  uploadQrPngToCloudinary,
+  deleteImageFromCloudinary,
+} = require('../services/storageService');
 
 const ALLOWED_BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -217,14 +222,49 @@ async function setupOrResetEmergencyAccess(req, res, next) {
       throw new AppError('Please enter a valid email address for your trusted family member.', 400, 'VALIDATION_ERROR');
     }
 
-    const user = await User.findById(req.user._id).select('+emergencyVault.pinHash +emergencyVault.shareTokenHash');
+    const user = await User.findById(req.user._id).select(
+      '+emergencyVault.pinHash +emergencyVault.shareTokenHash +emergencyVault.qrPublicId'
+    );
     const wasAlreadyActive = Boolean(user.emergencyVault?.shareTokenActive);
+    const previousQrPublicId = user.emergencyVault?.qrPublicId || null;
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = hashShareToken(rawToken);
     const pinHash = hashEmergencyPin(user._id, pin);
     const shareExpiresAt = computeExpiryDate(expiryOption);
     const now = new Date();
+
+    const origin = resolvePublicOrigin(req);
+    const shareUrl = `${origin}/pages/emergency-view.html?token=${encodeURIComponent(rawToken)}`;
+
+    // Generate a crisp PNG QR code encoding the exact Emergency Vault link for the email
+    let qrImageUrl = `${origin}/api/emergency/shared/${encodeURIComponent(rawToken)}/qr.png`;
+    let uploadedQrPublicId = null;
+    try {
+      const qrPngBuffer = await QRCode.toBuffer(shareUrl, {
+        type: 'png',
+        width: 260,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0F172A', light: '#FFFFFF' },
+      });
+      const uploadedQr = await uploadQrPngToCloudinary(qrPngBuffer, {
+        userId: user._id,
+        tokenSuffix: tokenHash.slice(0, 12),
+      });
+      if (uploadedQr?.url) {
+        qrImageUrl = uploadedQr.url;
+        uploadedQrPublicId = uploadedQr.publicId;
+      }
+    } catch (qrErr) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.warn('Emergency QR generation warning:', qrErr.message);
+      }
+    }
+
+    if (previousQrPublicId && previousQrPublicId !== uploadedQrPublicId) {
+      await deleteImageFromCloudinary(previousQrPublicId);
+    }
 
     user.emergencyVault = user.emergencyVault || {};
     user.emergencyVault.trustedContactEmail = trustedEmail;
@@ -237,44 +277,44 @@ async function setupOrResetEmergencyAccess(req, res, next) {
     user.emergencyVault.shareExpiresAt = shareExpiresAt;
     user.emergencyVault.shareCreatedAt = now;
     user.emergencyVault.pinUpdatedAt = now;
+    user.emergencyVault.qrPublicId = uploadedQrPublicId;
 
     await user.save();
 
-    const origin = resolvePublicOrigin(req);
-    const shareUrl = `${origin}/pages/emergency-view.html?token=${encodeURIComponent(rawToken)}`;
-
-    // Email ONLY the secure link (NEVER the PIN!)
+    // Email ONLY the secure link + scannable QR code (NEVER the PIN!)
     const emailDelivery = await sendEmergencyLinkEmail({
       to: trustedEmail,
       trustedName: user.emergencyVault.trustedContactName || trustedName || 'Trusted Contact',
       ownerName: user.username,
       shareUrl,
+      qrImageUrl,
       isReset: wasAlreadyActive,
       expiresAt: shareExpiresAt,
     });
 
     await dispatchNotification({
       user,
-      title: wasAlreadyActive ? 'Emergency PIN Reset & New Link Sent' : 'Emergency Vault Link Shared',
+      title: wasAlreadyActive ? 'Emergency PIN Reset & New Link + QR Sent' : 'Emergency Vault Link & QR Shared',
       message: wasAlreadyActive
-        ? `Your previous Emergency Vault link and PIN were invalidated. A new link (without PIN) was sent to ${trustedEmail}.`
-        : `An Emergency Vault access link (without PIN) was sent to ${trustedEmail}. Share your secret PIN with them directly.`,
+        ? `Your previous Emergency Vault link and PIN were invalidated. A new link & QR code (without PIN) were sent to ${trustedEmail}.`
+        : `An Emergency Vault access link & QR code (without PIN) were sent to ${trustedEmail}. Share your secret PIN with them directly.`,
       notificationType: 'security',
       channel: 'inApp',
     });
 
     const message = emailDelivery.delivered
       ? wasAlreadyActive
-        ? `PIN reset! Old link deactivated and a new Emergency Vault link (without PIN) was emailed to ${trustedEmail}.`
-        : `Emergency Vault active! Secure link (without PIN) was emailed to ${trustedEmail}. Share the PIN with them directly.`
+        ? `PIN reset! Old link deactivated and a new Emergency Vault link + QR code (without PIN) were emailed to ${trustedEmail}.`
+        : `Emergency Vault active! Secure link + QR code (without PIN) were emailed to ${trustedEmail}. Share the PIN with them directly.`
       : wasAlreadyActive
-        ? `PIN reset and new link generated (old link deactivated). Email delivery is not configured, so copy the link below manually.`
-        : `Emergency Vault link generated. Email delivery is not configured, so copy the link below manually.`;
+        ? `PIN reset and new link + QR generated (old link deactivated). Email delivery is not configured, so copy the link below manually.`
+        : `Emergency Vault link + QR generated. Email delivery is not configured, so copy the link below manually.`;
 
     return sendSuccess(res, {
       message,
       data: {
         shareUrl,
+        qrImageUrl,
         trustedEmail,
         shareExpiresAt,
         isReset: wasAlreadyActive,
@@ -293,13 +333,22 @@ async function setupOrResetEmergencyAccess(req, res, next) {
  */
 async function revokeEmergencyAccess(req, res, next) {
   try {
-    const user = await User.findById(req.user._id).select('+emergencyVault.pinHash +emergencyVault.shareTokenHash');
+    const user = await User.findById(req.user._id).select(
+      '+emergencyVault.pinHash +emergencyVault.shareTokenHash +emergencyVault.qrPublicId'
+    );
+    const oldQrPublicId = user.emergencyVault?.qrPublicId || null;
+
     user.emergencyVault = user.emergencyVault || {};
     user.emergencyVault.shareTokenHash = null;
     user.emergencyVault.pinHash = null;
     user.emergencyVault.shareTokenActive = false;
     user.emergencyVault.shareExpiresAt = null;
+    user.emergencyVault.qrPublicId = null;
     await user.save();
+
+    if (oldQrPublicId) {
+      await deleteImageFromCloudinary(oldQrPublicId);
+    }
 
     await dispatchNotification({
       user,
@@ -313,6 +362,31 @@ async function revokeEmergencyAccess(req, res, next) {
       message: 'Emergency Vault link revoked immediately. Any old links can no longer open your documents.',
       data: { emergencyVault: user.toSafeObject().emergencyVault },
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/emergency/shared/:token/qr.png  (PUBLIC — Active token only)
+ * Returns a crisp PNG QR code image encoding the Emergency Vault link (fallback & direct QR image endpoint).
+ */
+async function getSharedEmergencyQrPng(req, res, next) {
+  try {
+    await findActiveEmergencyOwnerByToken(req.params.token);
+    const origin = resolvePublicOrigin(req);
+    const shareUrl = `${origin}/pages/emergency-view.html?token=${encodeURIComponent(req.params.token.trim())}`;
+    const pngBuffer = await QRCode.toBuffer(shareUrl, {
+      type: 'png',
+      width: 260,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0F172A', light: '#FFFFFF' },
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(pngBuffer);
   } catch (err) {
     return next(err);
   }
@@ -451,22 +525,22 @@ async function getSharedEmergencyDocumentFile(req, res, next) {
     }
 
     const isDownload = req.query.download === '1' || req.query.download === 'true';
-    const safeFileName = String(doc.fileName || `${doc.documentName || 'document'}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const cleanedName = String(doc.fileName || `${doc.documentName || 'document'}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const safeFileName = cleanedName.toLowerCase().endsWith('.pdf') ? cleanedName : `${cleanedName}.pdf`;
 
-    // Stream from Cloudinary cleanly so inline iframe preview & download both work smoothly
+    // Stream exact PDF bytes via authenticated Cloudinary API so inline preview & download ALWAYS work cleanly
     if (doc.fileUrl && /^https?:\/\//i.test(doc.fileUrl)) {
-      const upstreamUrl = isDownload ? buildDownloadUrl(doc.fileUrl, doc.publicId, safeFileName) : doc.fileUrl;
-      const upstream = await fetch(upstreamUrl);
-      if (upstream.ok) {
-        const buf = Buffer.from(await upstream.arrayBuffer());
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader(
-          'Content-Disposition',
-          `${isDownload ? 'attachment' : 'inline'}; filename="${safeFileName}"`
-        );
-        return res.send(buf);
-      }
-      return res.redirect(upstreamUrl);
+      const { buffer } = await fetchPdfBufferFromCloudinary({
+        fileUrl: doc.fileUrl,
+        publicId: doc.publicId,
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `${isDownload ? 'attachment' : 'inline'}; filename="${safeFileName}"`
+      );
+      res.setHeader('Cache-Control', 'private, max-age=60');
+      return res.send(buffer);
     }
 
     return sendSuccess(res, {
@@ -489,6 +563,7 @@ module.exports = {
   toggleDocumentEmergency,
   setupOrResetEmergencyAccess,
   revokeEmergencyAccess,
+  getSharedEmergencyQrPng,
   getSharedEmergencyStatus,
   unlockSharedEmergencyVault,
   getSharedEmergencyDocumentFile,

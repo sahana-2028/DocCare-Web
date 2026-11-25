@@ -90,9 +90,10 @@ const UserSchema = new mongoose.Schema(
       shareExpiresAt: { type: Date, default: null },
       shareCreatedAt: { type: Date, default: null },
       pinUpdatedAt: { type: Date, default: null },
+      qrPublicId: { type: String, default: null, select: false },
     },
     security: {
-      twoFactorEnabled: { type: Boolean, default: true },
+      twoFactorEnabled: { type: Boolean, default: false },
       lastLoginAt: { type: Date, default: null },
       passwordChangedAt: { type: Date, default: null },
     },
@@ -271,7 +272,7 @@ UserSchema.methods.toSafeObject = function toSafeObject() {
       pinUpdatedAt: this.emergencyVault?.pinUpdatedAt || null,
     },
     security: {
-      twoFactorEnabled: this.security?.twoFactorEnabled ?? true,
+      twoFactorEnabled: this.security?.twoFactorEnabled ?? false,
       lastLoginAt: this.security?.lastLoginAt || null,
       passwordChangedAt: this.security?.passwordChangedAt || null,
     },
