@@ -309,6 +309,33 @@ test('OCR extracts dates with non-standard labels, vertical layouts, OCR typos, 
 
   const monthYearDoc = analyzeExtractedText('HEALTH CARD\nValidity: Dec 2029');
   assert.equal(monthYearDoc.detectedExpiryDate, '2029-12-31');
+
+  // 5. Two-column thermal shopping bill where labels and amounts are split across lines (no Rs/₹ symbol)
+  const thermalBill = analyzeBillText(
+    [
+      'VISHAL MEGA MART',
+      'Public Retail Store',
+      'Bill Date: 12/12/2026',
+      'GST 18.00%',
+      'Gross sale value :',
+      'Tax :',
+      'Net Payable :',
+      'Received Amount :',
+      'Balance Paid :',
+      '596.00',
+      '80.56',
+      '596.00',
+      '596.00',
+      '0.00',
+    ].join('\n'),
+    'ocr-space'
+  );
+  assert.equal(thermalBill.status, 'extracted');
+  assert.equal(thermalBill.detectedAmount, 596);
+  assert.equal(thermalBill.detectedCategory, 'Others');
+
+  // 6. Direct next-line amount ("Amount:\n596.00")
+  assert.equal(extractAmountFromText('Payment Details\nAmount:\n596.00'), 596);
 });
 
 test('PDF magic-bytes verification accepts real %PDF- files and rejects disguised files', async () => {

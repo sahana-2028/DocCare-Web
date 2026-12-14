@@ -358,38 +358,136 @@ function extractAmountFromText(text) {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const highPriorityLabel = /(grand\s*total|net\s*payable|total\s*amount\s*due|amount\s*payable|total\s*payable|bill\s*amount|amount\s*paid|total\s*due|total\s*charges|final\s*amount|amount\s*due)/i;
+  const highPriorityLabel =
+    /(grand\s*total|net\s*payable|net\s*amount|net\s*total|total\s*amount\s*due|amount\s*payable|total\s*payable|bill\s*amount|bill\s*total|invoice\s*total|amount\s*paid|received\s*amount|amount\s*received|gross\s*sale\s*value|total\s*due|total\s*charges|final\s*amount|amount\s*due|total\s*value)/i;
   const mediumPriorityLabel = /(total|payable|amount|charges|fee|subtotal|paid)/i;
-  const amountPattern = /(?:₹|rs\.?|inr|\$)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)/gi;
+  const excludeLineLabel =
+    /(balance\s*(?:paid|due|returned|change)|change\s*due|discount|disc\b|qty\b|quantity|items\b|cgst|sgst|igst|cess|gst\s*\d|tax\s*summary|mrp\b|savings?\b)/i;
+  const amountPattern =
+    /(?:₹|rs\.?|inr|\$)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)(?!\s*%)/gi;
 
-  const candidates = [];
-
-  for (const line of lines) {
-    const isHigh = highPriorityLabel.test(line);
-    const isMedium = mediumPriorityLabel.test(line);
-    const hasCurrency = /(₹|\brs\.?\b|\binr\b)/i.test(line);
-    if (!isHigh && !isMedium && !hasCurrency) continue;
-
-    // Strip dates and long IDs/phone numbers so they don't pollute amount matches
-    const sanitized = line
+  const parseAmountsOnLine = (rawLine, hasCurrency) => {
+    const sanitized = rawLine
       .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/g, ' ')
       .replace(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, ' ')
+      .replace(/\b\d+(?:\.\d+)?\s*%/g, ' ')
       .replace(/\b\d{10,}\b/g, ' ');
 
+    const found = [];
     let m;
+    amountPattern.lastIndex = 0;
     while ((m = amountPattern.exec(sanitized)) !== null) {
       const num = Number(m[1].replace(/,/g, ''));
       if (!Number.isFinite(num) || num <= 0 || num > 10000000) continue;
-      // Avoid mistaking standalone 4-digit years (2020-2035) when no currency symbol is attached
       if (!hasCurrency && Number.isInteger(num) && num >= 1990 && num <= 2040 && !m[0].includes('.')) {
         continue;
       }
-      let score = 0;
-      if (isHigh) score += 100;
-      else if (isMedium) score += 45;
-      if (hasCurrency) score += 35;
-      if (m[0].includes('.')) score += 10;
-      candidates.push({ amount: num, score });
+      found.push({ amount: num, hasDecimal: m[0].includes('.') });
+    }
+    return found;
+  };
+
+  const isStandaloneAmountLine = (rawLine) => {
+    const stripped = rawLine.replace(/^(?:₹|rs\.?|inr|\$)\s*/i, '').trim();
+    return /^\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?$|^\d{1,7}(?:\.\d{1,2})?$/.test(stripped);
+  };
+
+  const parseStandaloneAmount = (rawLine) => {
+    const stripped = rawLine.replace(/^(?:₹|rs\.?|inr|\$)\s*/i, '').replace(/,/g, '').trim();
+    const num = Number(stripped);
+    return Number.isFinite(num) && num > 0 && num <= 10000000 ? num : null;
+  };
+
+  const candidates = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const isHigh = highPriorityLabel.test(line);
+    const isMedium = mediumPriorityLabel.test(line);
+    const isExcluded = excludeLineLabel.test(line);
+    const hasCurrency = /(₹|\brs\.?\b|\binr\b)/i.test(line);
+
+    if (!isHigh && !isMedium && !hasCurrency) continue;
+    if (isExcluded && !isHigh) continue;
+
+    // 1. Check numbers on the exact same line (highest confidence)
+    const sameLineNums = parseAmountsOnLine(line, hasCurrency);
+    if (sameLineNums.length > 0) {
+      for (const item of sameLineNums) {
+        let score = 0;
+        if (isHigh) score += 110;
+        else if (isMedium) score += 50;
+        if (hasCurrency) score += 35;
+        if (item.hasDecimal) score += 12;
+        if (/net\s*payable|grand\s*total|total\s*payable|amount\s*payable/i.test(line)) score += 20;
+        candidates.push({ amount: item.amount, score });
+      }
+      continue;
+    }
+
+    // 2. Multi-line / split two-column thermal receipt support:
+    //    (a) Direct next-line value, e.g. "Amount:\n596.00" or "Net Payable :\n596.00"
+    if (i + 1 < lines.length && isStandaloneAmountLine(lines[i + 1])) {
+      const nextNum = parseStandaloneAmount(lines[i + 1]);
+      if (nextNum !== null) {
+        let score = isHigh ? 95 : 48;
+        if (lines[i + 1].includes('.')) score += 12;
+        if (/net\s*payable|grand\s*total|total\s*payable|amount\s*payable/i.test(line)) score += 18;
+        candidates.push({ amount: nextNum, score });
+      }
+      continue;
+    }
+
+    //    (b) Stacked column block, e.g. 5 label lines ("Gross sale value :", "Tax :", "Net Payable :", ...)
+    //        followed by 5 standalone amount lines ("596.00", "80.56", "596.00", ...)
+    let labelBlockEnd = i;
+    while (
+      labelBlockEnd < lines.length &&
+      labelBlockEnd - i < 8 &&
+      !isStandaloneAmountLine(lines[labelBlockEnd]) &&
+      parseAmountsOnLine(lines[labelBlockEnd], false).length === 0
+    ) {
+      labelBlockEnd += 1;
+    }
+    if (labelBlockEnd > i && labelBlockEnd < lines.length && isStandaloneAmountLine(lines[labelBlockEnd])) {
+      // Find start of this contiguous label block above i
+      let labelBlockStart = i;
+      while (
+        labelBlockStart > 0 &&
+        i - labelBlockStart < 8 &&
+        !isStandaloneAmountLine(lines[labelBlockStart - 1]) &&
+        parseAmountsOnLine(lines[labelBlockStart - 1], false).length === 0 &&
+        /[:\-]$|total|payable|amount|tax|gross|net|balance|value|paid|charges/i.test(lines[labelBlockStart - 1])
+      ) {
+        labelBlockStart -= 1;
+      }
+      const offsetInBlock = i - labelBlockStart;
+      const pairedIdx = labelBlockEnd + offsetInBlock;
+      if (pairedIdx < lines.length && isStandaloneAmountLine(lines[pairedIdx])) {
+        const pairedNum = parseStandaloneAmount(lines[pairedIdx]);
+        if (pairedNum !== null) {
+          let score = isHigh ? 92 : 45;
+          if (lines[pairedIdx].includes('.')) score += 12;
+          if (/net\s*payable|grand\s*total|total\s*payable|amount\s*payable/i.test(line)) score += 18;
+          candidates.push({ amount: pairedNum, score });
+        }
+      }
+    }
+  }
+
+  // 3. Final fallback for receipts whose total label was obscured/split:
+  //    pick the largest reasonable decimal monetary figure (excluding percentages/qty/tax-rate lines)
+  if (!candidates.length) {
+    for (const line of lines) {
+      if (excludeLineLabel.test(line)) continue;
+      const decimalPattern = /(?:^|\s)(?:₹|rs\.?|inr|\$)?\s*(\d{1,3}(?:,\d{2,3})*\.\d{2}|\d{1,6}\.\d{2})(?=$|\s)/gi;
+      let dm;
+      while ((dm = decimalPattern.exec(line)) !== null) {
+        const num = Number(dm[1].replace(/,/g, ''));
+        if (Number.isFinite(num) && num >= 1 && num <= 10000000) {
+          candidates.push({ amount: num, score: 20 });
+        }
+      }
     }
   }
 
@@ -400,25 +498,25 @@ function extractAmountFromText(text) {
 
 function guessBillCategory(text) {
   const lower = String(text || '').toLowerCase();
-  if (/(bescom|hescom|mescom|gescom|cescom|tata\s*power|adani\s*electricity|electricity|power\s*bill|kwh|units\s*consumed|electric)/i.test(lower)) {
+  if (/(bescom|hescom|mescom|gescom|cescom|tata\s*power|adani\s*electricity|electricity|power\s*bill|\bkwh\b|units\s*consumed)/i.test(lower)) {
     return 'Electricity';
   }
   if (/(bwssb|water\s*supply|water\s*bill|sewerage|jal\s*board|water\s*charges)/i.test(lower)) {
     return 'Water';
   }
-  if (/(airtel|jio|vi\b|vodafone|bsnl|act\s*fibernet|broadband|fiber|internet|postpaid|mobile\s*bill|telecom|wifi)/i.test(lower)) {
+  if (/(airtel|\bjio\b|\bvi\b|vodafone|bsnl|act\s*fibernet|broadband|fiber|internet|postpaid|mobile\s*bill|telecom|\bwifi\b)/i.test(lower)) {
     return 'Internet & Phone';
   }
-  if (/(indane|bharat\s*gas|hp\s*gas|piped\s*gas|lpg|png|gas\s*bill|cylinder)/i.test(lower)) {
+  if (/(indane|bharat\s*gas|hp\s*gas|piped\s*gas|\blpg\b|\bpng\b|gas\s*bill|cylinder)/i.test(lower)) {
     return 'Gas';
   }
   if (/(credit\s*card|card\s*statement|minimum\s*amount\s*due|statement\s*balance)/i.test(lower)) {
     return 'Credit Card';
   }
-  if (/(insurance|policy\s*premium|lic\b|health\s*plan|renewal\s*premium)/i.test(lower)) {
+  if (/(\binsurance\b|policy\s*premium|\blic\b|health\s*plan|renewal\s*premium)/i.test(lower)) {
     return 'Insurance';
   }
-  if (/(rent|house\s*rent|lease|mortgage|emi|maintenance\s*rent)/i.test(lower)) {
+  if (/(\brent\b|house\s*rent|\blease\b|\bmortgage\b|\bemi\b|maintenance\s*rent)/i.test(lower)) {
     return 'Rent / Mortgage';
   }
   if (/(netflix|spotify|amazon\s*prime|hotstar|youtube\s*premium|subscription|membership|plan\s*renewal)/i.test(lower)) {
@@ -918,6 +1016,7 @@ async function tryCloudOcrSpace(buffer) {
     form.append('apikey', apiKey);
     form.append('language', 'eng');
     form.append('isOverlayRequired', 'false');
+    form.append('isTable', 'true');
     form.append('detectOrientation', 'true');
     form.append('scale', 'true');
     form.append('OCREngine', '2');
