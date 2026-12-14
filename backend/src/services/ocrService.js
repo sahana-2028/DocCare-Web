@@ -85,6 +85,14 @@ function normalizeOcrTextForDates(text) {
     .replace(/\r/g, '\n')
     .replace(/[–—―−]/g, '-');
 
+  // Separate glued PDF/HTML two-column labels from dates (e.g. "Start dateJune 29, 2025" -> "Start date June 29, 2025")
+  normalized = normalized
+    .replace(
+      /([a-z:])((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?=[\s.,\-/]+\d))/g,
+      '$1 $2'
+    )
+    .replace(/([A-Za-z:])(\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}\b)/g, '$1 $2');
+
   // Fix common OCR digit confusions ONLY inside numeric date-like patterns (e.g. O5/12/2O28, l2-06-2027)
   normalized = normalized.replace(
     /(?<![A-Za-z0-9])([0-9OoIl]{1,4})\s*([/.\-])\s*([0-9OoIl]{1,2})\s*\2\s*([0-9OoIl]{2,4})(?![A-Za-z0-9])/g,

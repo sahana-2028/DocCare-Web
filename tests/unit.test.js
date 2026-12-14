@@ -336,6 +336,15 @@ test('OCR extracts dates with non-standard labels, vertical layouts, OCR typos, 
 
   // 6. Direct next-line amount ("Amount:\n596.00")
   assert.equal(extractAmountFromText('Payment Details\nAmount:\n596.00'), 596);
+
+  // 7. Webpage-printed PDF where HTML columns concatenate with no space ("Start dateJune 29, 2025")
+  const hpWebWarranty = analyzeWarrantyText(
+    '10/23/2026\nCoverage details\nHP\nStart dateJune 29, 2025\nEnd dateAugust 27, 2026'
+  );
+  assert.equal(hpWebWarranty.status, 'extracted');
+  assert.equal(hpWebWarranty.detectedBrand, 'HP');
+  assert.equal(hpWebWarranty.detectedWarrantyStartDate, '2025-06-29');
+  assert.equal(hpWebWarranty.detectedWarrantyEndDate, '2026-08-27');
 });
 
 test('PDF magic-bytes verification accepts real %PDF- files and rejects disguised files', async () => {
