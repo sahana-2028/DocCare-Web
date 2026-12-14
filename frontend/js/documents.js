@@ -258,13 +258,25 @@
     setButtonLoading(scanBtn, true, 'Scanning PDF...');
 
     try {
-      const fd = new FormData();
-      fd.append('file', selectedUploadFile);
-
-      const res = await request('/documents/extract-ocr', { method: 'POST', body: fd });
-      const ocr = res.data.ocr;
+      const ocr = await window.DocCareOcr.extractWithFallback('/documents/extract-ocr', selectedUploadFile, {
+        onProgress: (statusText) => {
+          ocrBox.classList.remove('hidden');
+          ocrBox.innerHTML = `
+            <div class="ocr-box-header">
+              <strong>PDF Text &amp; Date Extraction</strong>
+              <span class="badge badge-info">scanning</span>
+            </div>
+            <p style="color:var(--text-secondary);margin-bottom:0;">${escapeHtml(statusText)}</p>
+          `;
+        },
+      });
 
       const statusClass = ocr.status === 'extracted' ? 'badge-success' : 'badge-warning';
+      const datesHtml = window.DocCareOcr.buildDetectedDatesHtml(ocr, [
+        { label: 'Issue', inputId: 'doc-issue-date' },
+        { label: 'Expiry', inputId: 'doc-expiry-date' },
+      ]);
+
       ocrBox.classList.remove('hidden');
       ocrBox.innerHTML = `
         <div class="ocr-box-header">
@@ -278,8 +290,9 @@
           <div style="display:grid;gap:6px;margin-bottom:10px;">
             <div><strong>Detected Title:</strong> ${escapeHtml(ocr.detectedDocumentName || 'None')}</div>
             <div><strong>Detected Issue Date:</strong> ${escapeHtml(ocr.detectedIssueDate || 'None')}</div>
-            <div><strong>Detected Expiry Date:</strong> ${escapeHtml(ocr.detectedExpiryDate || 'None')}</div>
+            <div><strong>Detected Expiry / Validity Date:</strong> ${escapeHtml(ocr.detectedExpiryDate || 'None')}</div>
           </div>
+          ${datesHtml}
           <button type="button" class="btn btn-secondary btn-sm" id="apply-ocr-btn">
             <i data-lucide="check"></i> Confirm &amp; Fill Detected Values
           </button>`
@@ -287,6 +300,7 @@
         }
       `;
       renderIcons();
+      window.DocCareOcr.bindDetectedDateButtons(ocrBox);
 
       document.getElementById('apply-ocr-btn')?.addEventListener('click', () => {
         if (ocr.detectedDocumentName && !document.getElementById('doc-name').value.trim()) {

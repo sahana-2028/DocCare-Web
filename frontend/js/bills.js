@@ -175,13 +175,24 @@
     setButtonLoading(scanBtn, true, 'Scanning Bill PDF...');
 
     try {
-      const fd = new FormData();
-      fd.append('file', selectedBillFile);
-
-      const res = await request('/bills/extract-ocr', { method: 'POST', body: fd });
-      const ocr = res.data.ocr;
+      const ocr = await window.DocCareOcr.extractWithFallback('/bills/extract-ocr', selectedBillFile, {
+        onProgress: (statusText) => {
+          ocrBox.classList.remove('hidden');
+          ocrBox.innerHTML = `
+            <div class="ocr-box-header">
+              <strong>Bill PDF Text &amp; Detail Extraction</strong>
+              <span class="badge badge-info">scanning</span>
+            </div>
+            <p style="color:var(--text-secondary);margin-bottom:0;">${escapeHtml(statusText)}</p>
+          `;
+        },
+      });
 
       const statusClass = ocr.status === 'extracted' ? 'badge-success' : 'badge-warning';
+      const datesHtml = window.DocCareOcr.buildDetectedDatesHtml(ocr, [
+        { label: 'Due Date', inputId: 'bill-due-date' },
+      ]);
+
       ocrBox.classList.remove('hidden');
       ocrBox.innerHTML = `
         <div class="ocr-box-header">
@@ -199,6 +210,7 @@
             <div><strong>Detected Due Date:</strong> ${escapeHtml(ocr.detectedDueDate || 'None')}</div>
             ${ocr.detectedNotes ? `<div><strong>Detected Reference:</strong> ${escapeHtml(ocr.detectedNotes)}</div>` : ''}
           </div>
+          ${datesHtml}
           <button type="button" class="btn btn-secondary btn-sm" id="apply-bill-ocr-btn">
             <i data-lucide="check"></i> Confirm &amp; Fill Detected Values
           </button>`
@@ -206,6 +218,7 @@
         }
       `;
       renderIcons();
+      window.DocCareOcr.bindDetectedDateButtons(ocrBox);
 
       document.getElementById('apply-bill-ocr-btn')?.addEventListener('click', () => {
         if (ocr.detectedBillName) document.getElementById('bill-name').value = ocr.detectedBillName;

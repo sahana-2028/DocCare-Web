@@ -273,6 +273,44 @@ test('Domain-specific OCR analyzers extract Bill, Warranty, and Service Record f
   assert.equal(extractAmountFromText('Grand Total: ₹ 2,999.00'), 2999);
 });
 
+test('OCR extracts dates with non-standard labels, vertical layouts, OCR typos, DOB filtering, and unlabeled dates', () => {
+  // 1. "Validity" on previous line + DOB protection on a scanned Driving Licence
+  const dlScan = analyzeExtractedText(
+    'KARNATAKA DRIVING LICENCE\nDOB: 12/05/1998\nIssued On\n15 / 06 / 2023\nVALIDITY (NT)\n14/O6/2O43',
+    'browser-tesseract-ocr'
+  );
+  assert.equal(dlScan.status, 'extracted');
+  assert.equal(dlScan.method, 'browser-tesseract-ocr');
+  assert.equal(dlScan.detectedIssueDate, '2023-06-15');
+  assert.equal(dlScan.detectedExpiryDate, '2043-06-14');
+  assert.ok(dlScan.detectedDates.includes('1998-05-12'));
+
+  // 2. Completely unlabeled / arbitrary words (no "issue" or "expiry" anywhere!)
+  const unlabeledTwo = analyzeExtractedText(
+    'LIBRARY CARD\nStamped: 10-01-2025\nBlock Alpha: 31st Dec 2029',
+    'browser-tesseract-ocr'
+  );
+  assert.equal(unlabeledTwo.status, 'extracted');
+  assert.equal(unlabeledTwo.detectedIssueDate, '2025-01-10');
+  assert.equal(unlabeledTwo.detectedExpiryDate, '2029-12-31');
+
+  // 3. Single future date with NO recognizable label -> auto-assigned to Expiry Date
+  const singleFutureUnlabeled = analyzeExtractedText(
+    'GYM PASS\nCard Ref 4421\n20/08/2031',
+    'browser-tesseract-ocr'
+  );
+  assert.equal(singleFutureUnlabeled.status, 'extracted');
+  assert.equal(singleFutureUnlabeled.detectedExpiryDate, '2031-08-20');
+
+  // 4. Date range + 2-digit year + month/year stamp
+  const rangeDoc = analyzeExtractedText('VEHICLE INSURANCE\nCover 01/04/25 to 31/03/28');
+  assert.equal(rangeDoc.detectedIssueDate, '2025-04-01');
+  assert.equal(rangeDoc.detectedExpiryDate, '2028-03-31');
+
+  const monthYearDoc = analyzeExtractedText('HEALTH CARD\nValidity: Dec 2029');
+  assert.equal(monthYearDoc.detectedExpiryDate, '2029-12-31');
+});
+
 test('PDF magic-bytes verification accepts real %PDF- files and rejects disguised files', async () => {
   const tmpDir = os.tmpdir();
   const validPath = path.join(tmpDir, `doccare-valid-${Date.now()}.pdf`);

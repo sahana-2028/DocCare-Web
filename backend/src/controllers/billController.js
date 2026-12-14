@@ -6,7 +6,7 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateBillInput } = require('../validators/billValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
-const { extractRecordMetadata } = require('../services/ocrService');
+const { extractRecordMetadata, analyzeTextByRecordType } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
 const { calculateNextRecurringDate, startOfTodayUtc } = require('../utils/dateUtils');
 
@@ -16,11 +16,14 @@ const { calculateNextRecurringDate, startOfTodayUtc } = require('../utils/dateUt
  */
 async function extractBillOcr(req, res, next) {
   try {
-    if (!req.file) {
+    const clientText = typeof req.body?.extractedText === 'string' ? req.body.extractedText : '';
+    if (!req.file && !clientText.trim()) {
       throw new AppError('Please select a PDF file to scan for bill details.', 400, 'FILE_REQUIRED');
     }
 
-    const ocrResult = await extractRecordMetadata(req.file.path, 'bill');
+    const ocrResult = req.file
+      ? await extractRecordMetadata(req.file.path, 'bill')
+      : analyzeTextByRecordType(clientText, 'bill', req.body?.method || 'browser-tesseract-ocr');
 
     return sendSuccess(res, {
       message: ocrResult.message,
@@ -34,6 +37,7 @@ async function extractBillOcr(req, res, next) {
           detectedDueDate: ocrResult.detectedDueDate || null,
           detectedNotes: ocrResult.detectedNotes || null,
           detectedDates: ocrResult.detectedDates || [],
+          detectedDateDetails: ocrResult.detectedDateDetails || [],
           textPreview: ocrResult.textPreview || '',
           message: ocrResult.message,
         },

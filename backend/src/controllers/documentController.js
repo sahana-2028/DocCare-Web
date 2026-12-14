@@ -6,7 +6,7 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateDocumentInput } = require('../validators/documentValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary, buildDownloadUrl } = require('../services/storageService');
-const { extractPdfMetadata } = require('../services/ocrService');
+const { extractPdfMetadata, analyzeTextByRecordType } = require('../services/ocrService');
 const {
   scheduleRecordReminders,
   pauseRecordReminders,
@@ -21,11 +21,14 @@ const { startOfTodayUtc } = require('../utils/dateUtils');
  */
 async function extractDocumentOcr(req, res, next) {
   try {
-    if (!req.file) {
+    const clientText = typeof req.body?.extractedText === 'string' ? req.body.extractedText : '';
+    if (!req.file && !clientText.trim()) {
       throw new AppError('Please select a PDF file to scan for dates.', 400, 'FILE_REQUIRED');
     }
 
-    const ocrResult = await extractPdfMetadata(req.file.path);
+    const ocrResult = req.file
+      ? await extractPdfMetadata(req.file.path)
+      : analyzeTextByRecordType(clientText, 'document', req.body?.method || 'browser-tesseract-ocr');
 
     return sendSuccess(res, {
       message: ocrResult.message,
@@ -36,8 +39,9 @@ async function extractDocumentOcr(req, res, next) {
           detectedDocumentName: ocrResult.detectedDocumentName,
           detectedIssueDate: ocrResult.detectedIssueDate,
           detectedExpiryDate: ocrResult.detectedExpiryDate,
-          detectedDates: ocrResult.detectedDates,
-          textPreview: ocrResult.textPreview,
+          detectedDates: ocrResult.detectedDates || [],
+          detectedDateDetails: ocrResult.detectedDateDetails || [],
+          textPreview: ocrResult.textPreview || '',
           message: ocrResult.message,
         },
       },

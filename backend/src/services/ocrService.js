@@ -23,10 +23,18 @@ const KNOWN_BRANDS = [
   'Nothing', 'Motorola', 'Google', 'Microsoft', 'Honda', 'Hyundai', 'Maruti', 'Suzuki', 'Tata', 'Mahindra',
   'TVS', 'Bajaj', 'Royal Enfield', 'Yamaha', 'Kia', 'Toyota', 'Godrej', 'Voltas', 'IFB', 'Panasonic',
   'Haier', 'Blue Star', 'Carrier', 'Hitachi', 'Canon', 'Nikon', 'Epson', 'Brother', 'Dyson', 'JBL', 'boAt',
-  'Prestige', 'Bajaj', 'Havells', 'Crompton', 'Orient', 'Eureka Forbes', 'Aquaguard', 'Kent', 'Livpure',
+  'Prestige', 'Havells', 'Crompton', 'Orient', 'Eureka Forbes', 'Aquaguard', 'Kent', 'Livpure',
 ];
 
 const GENERIC_HEADINGS = /^(tax\s+invoice|invoice|receipt|bill|cash\s+memo|proforma\s+invoice|payment\s+receipt|gst\s+invoice|warranty\s+card|warranty\s+certificate|service\s+invoice|service\s+report|job\s+card|original\s+for\s+recipient|customer\s+copy)$/i;
+
+const DOB_KEYWORDS = /\b(?:d\.?\s*o\.?\s*b\.?|date\s*of\s*birth|birth\s*date|born\s*on)\b/i;
+
+const EXPIRY_KEYWORDS =
+  /(expir|exp\.?\s*(?:date|dt|on)?\b|valid\s*(?:up\s*to|upto|until|till|thru|through|to|for)|validity|good\s*thru|best\s*before|use\s*by|due\s*(?:date|dt|on|by)|last\s*date|end\s*date|ends\s*on|closing\s*date|renew(?:al)?(?:\s*(?:date|dt|by|on|before|due))?|active\s*(?:till|until|up\s*to|upto)|period\s*(?:to|end|ending)|policy\s*end|cover(?:age)?\s*(?:end|till|until|up\s*to|upto)|maturity\s*date|terminate|termination|lapse|next\s*due|pay\s*by|payable\s*by|to\s*date|valid\s*date|\b(?:till|until|upto|up\s*to|thru)\b)/i;
+
+const ISSUE_KEYWORDS =
+  /(valid\s*from|effective\s*(?:date|dt|from)?|start\s*date|starts?\s*(?:on|from)|issue|issued|\bd\.?\s*o\.?\s*i\.?\b|date\s*of\s*issue|commence|inception|registration\s*date|reg\.?\s*date|date\s*of\s*reg|enrolled|purchase\s*date|bought|order\s*date|invoice\s*date|bill\s*date|receipt\s*date|payment\s*date|transaction\s*date|paid\s*on|generated\s*on|printed\s*on|created|dated|from\s*date|period\s*from|policy\s*start|\bdate\b)/i;
 
 function createValidUtcDate(year, monthIndex, day) {
   const y = Number(year);
@@ -44,70 +52,268 @@ function createValidUtcDate(year, monthIndex, day) {
   return date;
 }
 
+function expandTwoDigitYear(yy) {
+  const n = Number(yy);
+  if (!Number.isFinite(n) || n < 0 || n > 99) return null;
+  return n <= 69 ? 2000 + n : 1900 + n;
+}
+
+function lastDayOfMonthUtc(year, monthIndex) {
+  const y = Number(year);
+  const m = Number(monthIndex);
+  if (y < 1950 || y > 2100 || m < 0 || m > 11) return null;
+  return new Date(Date.UTC(y, m + 1, 0));
+}
+
 function toIsoDate(date) {
   return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
 }
 
-/**
- * Finds date expressions inside extracted PDF text along with surrounding context lines.
- */
-function extractDatesFromText(text) {
-  if (!text || typeof text !== 'string') return [];
+function startOfTodayUtc() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
 
+/**
+ * Cleans common OCR recognition noise inside date expressions (e.g. "O5 / 12 / 2O28",
+ * "15th Aug 2027", unicode dashes, spaces around slashes) without altering normal prose.
+ */
+function normalizeOcrTextForDates(text) {
+  if (!text || typeof text !== 'string') return '';
+
+  let normalized = text
+    .replace(/\r/g, '\n')
+    .replace(/[–—―−]/g, '-');
+
+  // Fix common OCR digit confusions ONLY inside numeric date-like patterns (e.g. O5/12/2O28, l2-06-2027)
+  normalized = normalized.replace(
+    /(?<![A-Za-z0-9])([0-9OoIl]{1,4})\s*([/.\-])\s*([0-9OoIl]{1,2})\s*\2\s*([0-9OoIl]{2,4})(?![A-Za-z0-9])/g,
+    (full, p1, sep, p2, p3) => {
+      const fixDigits = (s) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
+      const d1 = fixDigits(p1);
+      const d2 = fixDigits(p2);
+      const d3 = fixDigits(p3);
+      if (/^\d{1,4}$/.test(d1) && /^\d{1,2}$/.test(d2) && /^\d{2,4}$/.test(d3)) {
+        return `${d1}${sep}${d2}${sep}${d3}`;
+      }
+      return full;
+    }
+  );
+
+  // Fix spaces around separators in purely numeric dates: "15 / 06 / 2028" -> "15/06/2028"
+  normalized = normalized.replace(
+    /\b(\d{1,4})\s*([/.\-])\s*(\d{1,2})\s*\2\s*(\d{2,4})\b/g,
+    '$1$2$3$2$4'
+  );
+
+  // Strip ordinal suffixes before/after month names: "15th Aug 2028" -> "15 Aug 2028"
+  normalized = normalized.replace(/\b(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b/gi, '$1');
+
+  // Common scanned OCR month typos
+  normalized = normalized
+    .replace(/\b0ct\b/gi, 'Oct')
+    .replace(/\bJau\b/gi, 'Jan')
+    .replace(/\bFeh\b/gi, 'Feb');
+
+  return normalized;
+}
+
+/**
+ * Computes line context around a regex match, including the previous non-empty line
+ * so vertical card/form layouts ("VALIDITY\n14/06/2035") are matched accurately.
+ */
+function buildMatchContext(text, matchIndex, matchLength) {
+  const prevNewline = text.lastIndexOf('\n', matchIndex);
+  const nextNewline = text.indexOf('\n', matchIndex + matchLength);
+  const lineStart = prevNewline === -1 ? 0 : prevNewline + 1;
+  const lineEnd = nextNewline === -1 ? text.length : nextNewline;
+
+  const beforeDateOnLine = text
+    .slice(Math.max(lineStart, matchIndex - 65), matchIndex)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const fullLineContext = text.slice(lineStart, lineEnd).replace(/\s+/g, ' ').trim();
+
+  // Look back for the nearest non-empty line above the current line
+  let prevLine = '';
+  let cursor = lineStart - 1;
+  while (cursor > 0) {
+    const prevBreak = text.lastIndexOf('\n', cursor - 1);
+    const candidate = text.slice(prevBreak === -1 ? 0 : prevBreak + 1, cursor).replace(/\s+/g, ' ').trim();
+    if (candidate) {
+      prevLine = candidate;
+      break;
+    }
+    cursor = prevBreak;
+  }
+
+  // Only include prevLine in combined context when the same-line text before the date has no words
+  const hasSameLineLabel = /[a-z]{2,}/i.test(beforeDateOnLine);
+  const effectiveContext = hasSameLineLabel
+    ? beforeDateOnLine
+    : [prevLine, beforeDateOnLine].filter(Boolean).join(' ').trim() || fullLineContext;
+
+  return {
+    before: beforeDateOnLine.toLowerCase(),
+    context: effectiveContext.toLowerCase(),
+    line: fullLineContext.toLowerCase(),
+    prevLine: prevLine.toLowerCase(),
+    labelSnippet: (beforeDateOnLine || prevLine || fullLineContext).slice(0, 48),
+  };
+}
+
+/**
+ * Finds date expressions inside extracted PDF / OCR text along with surrounding context lines.
+ * Supports DD/MM/YYYY, YYYY-MM-DD, MM/DD/YYYY, DD/MM/YY, DD Mon YYYY, Mon DD YYYY,
+ * and month-year validity dates (e.g. "Valid Thru: 08/2029" or "Validity: Dec 2028").
+ */
+function extractDatesFromText(rawInput) {
+  if (!rawInput || typeof rawInput !== 'string') return [];
+
+  const text = normalizeOcrTextForDates(rawInput);
   const matches = [];
-  const patterns = [
-    // YYYY-MM-DD or YYYY/MM/DD
+  const coveredRanges = [];
+
+  const isRangeCovered = (start, end) =>
+    coveredRanges.some((r) => start < r.end && end > r.start);
+
+  const registerMatch = (match, date, { precision = 'day' } = {}) => {
+    if (!date) return;
+    const start = match.index;
+    const end = start + match[0].length;
+    if (isRangeCovered(start, end)) return;
+
+    coveredRanges.push({ start, end });
+    const ctx = buildMatchContext(text, start, match[0].length);
+    const isDob = DOB_KEYWORDS.test(ctx.context) || DOB_KEYWORDS.test(ctx.line);
+
+    matches.push({
+      raw: match[0],
+      date,
+      iso: date.toISOString().slice(0, 10),
+      index: start,
+      endIndex: end,
+      precision,
+      isDob,
+      before: ctx.before,
+      context: ctx.context,
+      line: ctx.line,
+      prevLine: ctx.prevLine,
+      labelSnippet: ctx.labelSnippet,
+    });
+  };
+
+  const monthNames =
+    'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+
+  const fullDatePatterns = [
+    // 1. YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
     {
       regex: /\b(20\d{2}|19\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/g,
       parse: (m) => createValidUtcDate(m[1], Number(m[2]) - 1, m[3]),
     },
-    // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (common in Indian government/financial docs)
+    // 2. DD/MM/YYYY or MM/DD/YYYY (defaults to DD/MM/YYYY for Indian docs; falls back to MM/DD/YYYY if middle > 12)
     {
-      regex: /\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](20\d{2}|19\d{2})\b/g,
-      parse: (m) => createValidUtcDate(m[3], Number(m[2]) - 1, m[1]),
+      regex: /\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|[12]\d|3[01])[-/.](20\d{2}|19\d{2})\b/g,
+      parse: (m) => {
+        const a = Number(m[1]);
+        const b = Number(m[2]);
+        const y = Number(m[3]);
+        if (b >= 1 && b <= 12) return createValidUtcDate(y, b - 1, a);
+        if (a >= 1 && a <= 12 && b >= 13 && b <= 31) return createValidUtcDate(y, a - 1, b);
+        return null;
+      },
     },
-    // DD Mon YYYY (e.g. 15 Aug 2028 or 15 August, 2028)
+    // 3. DD Mon YYYY / DD-Mon-YYYY (e.g. 15 Aug 2028, 15-Aug-2028, 15 August, 2028)
     {
-      regex: /\b(0?[1-9]|[12]\d|3[01])\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[,\s]+(20\d{2}|19\d{2})\b/gi,
+      regex: new RegExp(`\\b(0?[1-9]|[12]\\d|3[01])[\\s,\\-/.]+(${monthNames})[.,\\s\\-/.]+(20\\d{2}|19\\d{2})\\b`, 'gi'),
       parse: (m) => createValidUtcDate(m[3], MONTHS_MAP[m[2].toLowerCase()], m[1]),
     },
-    // Mon DD, YYYY (e.g. Aug 15, 2028)
+    // 4. Mon DD, YYYY / Mon-DD-YYYY (e.g. Aug 15, 2028)
     {
-      regex: /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(0?[1-9]|[12]\d|3[01])[,\s]+(20\d{2}|19\d{2})\b/gi,
+      regex: new RegExp(`\\b(${monthNames})[.,\\s\\-/.]+(0?[1-9]|[12]\\d|3[01])[\\s,\\-/.]+(20\\d{2}|19\\d{2})\\b`, 'gi'),
       parse: (m) => createValidUtcDate(m[3], MONTHS_MAP[m[1].toLowerCase()], m[2]),
+    },
+    // 5. DD/MM/YY or DD-MM-YY (2-digit year, e.g. 15/06/28 or 31-12-27)
+    {
+      regex: /(?<![0-9/.\-])(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|[12]\d|3[01])[-/.](\d{2})(?![0-9/.\-])/g,
+      parse: (m) => {
+        const a = Number(m[1]);
+        const b = Number(m[2]);
+        const y = expandTwoDigitYear(m[3]);
+        if (!y) return null;
+        if (b >= 1 && b <= 12) return createValidUtcDate(y, b - 1, a);
+        if (a >= 1 && a <= 12 && b >= 13 && b <= 31) return createValidUtcDate(y, a - 1, b);
+        return null;
+      },
+    },
+    // 6. DD Mon YY (e.g. 15 Aug 28)
+    {
+      regex: new RegExp(`\\b(0?[1-9]|[12]\\d|3[01])[\\s,\\-/.]+(${monthNames})[.,\\s\\-/.]+(\\d{2})(?!\\d)`, 'gi'),
+      parse: (m) => {
+        const y = expandTwoDigitYear(m[3]);
+        return y ? createValidUtcDate(y, MONTHS_MAP[m[2].toLowerCase()], m[1]) : null;
+      },
     },
   ];
 
-  const seenKeys = new Set();
-
-  for (const { regex, parse } of patterns) {
+  for (const { regex, parse } of fullDatePatterns) {
     let match;
     while ((match = regex.exec(text)) !== null) {
       const date = parse(match);
-      if (!date) continue;
-
-      const prevNewline = text.lastIndexOf('\n', match.index);
-      const nextNewline = text.indexOf('\n', match.index + match[0].length);
-      const lineStart = prevNewline === -1 ? 0 : prevNewline + 1;
-      const lineEnd = nextNewline === -1 ? text.length : nextNewline;
-      const beforeDateOnLine = text.slice(Math.max(lineStart, match.index - 55), match.index).replace(/\s+/g, ' ').trim();
-      const fullLineContext = text.slice(lineStart, lineEnd).replace(/\s+/g, ' ').trim();
-      const key = `${date.toISOString().slice(0, 10)}:${match.index}`;
-
-      if (!seenKeys.has(key)) {
-        seenKeys.add(key);
-        matches.push({
-          raw: match[0],
-          date,
-          iso: date.toISOString().slice(0, 10),
-          context: (beforeDateOnLine || fullLineContext).toLowerCase(),
-          line: fullLineContext.toLowerCase(),
-        });
-      }
+      registerMatch(match, date, { precision: 'day' });
     }
   }
 
+  // 7. Month + 4-digit Year (e.g. "Validity: Dec 2028", "Valid Thru: 08/2029", "May 2027")
+  const monthYearWordRegex = new RegExp(`\\b(${monthNames})[.,\\s\\-/.]+(20\\d{2}|19\\d{2})\\b`, 'gi');
+  let myMatch;
+  while ((myMatch = monthYearWordRegex.exec(text)) !== null) {
+    if (isRangeCovered(myMatch.index, myMatch.index + myMatch[0].length)) continue;
+    const mIdx = MONTHS_MAP[myMatch[1].toLowerCase()];
+    const y = Number(myMatch[2]);
+    const ctx = buildMatchContext(text, myMatch.index, myMatch[0].length);
+    const isStart = ISSUE_KEYWORDS.test(ctx.context) && !EXPIRY_KEYWORDS.test(ctx.context);
+    const date = isStart ? createValidUtcDate(y, mIdx, 1) : lastDayOfMonthUtc(y, mIdx);
+    registerMatch(myMatch, date, { precision: 'month' });
+  }
+
+  // 8. Numeric MM/YYYY (e.g. "08/2029" or "Valid Upto 12-2028")
+  const mmYyyyRegex = /(?<![0-9/.\-])(0?[1-9]|1[0-2])[/\-](20\d{2}|19\d{2})(?![0-9/.\-])/g;
+  let mmMatch;
+  while ((mmMatch = mmYyyyRegex.exec(text)) !== null) {
+    if (isRangeCovered(mmMatch.index, mmMatch.index + mmMatch[0].length)) continue;
+    const mIdx = Number(mmMatch[1]) - 1;
+    const y = Number(mmMatch[2]);
+    const ctx = buildMatchContext(text, mmMatch.index, mmMatch[0].length);
+    const isStart = ISSUE_KEYWORDS.test(ctx.context) && !EXPIRY_KEYWORDS.test(ctx.context);
+    const date = isStart ? createValidUtcDate(y, mIdx, 1) : lastDayOfMonthUtc(y, mIdx);
+    registerMatch(mmMatch, date, { precision: 'month' });
+  }
+
+  // Sort matches in document reading order
+  matches.sort((a, b) => a.index - b.index);
   return matches;
+}
+
+/**
+ * Detects explicit date ranges such as "01/04/2025 to 31/03/2028" or "15-06-2024 - 14-06-2029".
+ */
+function findDateRangePair(text, dateMatches) {
+  if (!dateMatches || dateMatches.length < 2) return null;
+  const normalized = normalizeOcrTextForDates(text);
+  for (let i = 0; i < dateMatches.length - 1; i += 1) {
+    const first = dateMatches[i];
+    const second = dateMatches[i + 1];
+    if (first.isDob || second.isDob) continue;
+    const between = normalized.slice(first.endIndex, second.index).trim();
+    if (/^(?:to|till|until|upto|up\s*to|thru|through|\-|–|—|and)$/i.test(between)) {
+      if (second.date.getTime() >= first.date.getTime()) {
+        return { start: first.date, end: second.date };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -250,17 +456,18 @@ function guessWarrantyCategory(text) {
   if (/(sofa|chair|table|bed|mattress|wardrobe|desk|furniture|cabinet)/i.test(lower)) {
     return 'Furniture';
   }
-  if (/(laptop|macbook|desktop|monitor|phone|iphone|smartphone|tablet|ipad|tv|television|camera|printer|router|electronics)/i.test(lower)) {
+  if (/(laptop|macbook|phone|iphone|smartphone|tablet|ipad|tv|television|monitor|camera|printer|router|electronics)/i.test(lower)) {
     return 'Electronics';
   }
-  return 'Electronics';
+  return 'Others';
 }
 
 function computeEndDateFromWarrantyDuration(startDate, text) {
   if (!(startDate instanceof Date) || Number.isNaN(startDate.getTime()) || !text) return null;
 
-  const yearMatch = text.match(/\b(\d{1,2})\s*(?:year|yr)s?\s*(?:limited\s+|standard\s+|manufacturer\s+|extended\s+)?warranty\b/i)
-    || text.match(/\bwarranty(?:\s*period|\s*duration|\s*coverage)?\s*[:\-–]?\s*(\d{1,2})\s*(?:year|yr)s?\b/i);
+  const yearMatch =
+    text.match(/\b(\d{1,2})\s*(?:year|yr)s?\s*(?:limited\s+|standard\s+|manufacturer\s+|extended\s+)?(?:warranty|validity)\b/i) ||
+    text.match(/\b(?:warranty|validity)(?:\s*period|\s*duration|\s*coverage)?\s*[:\-–]?\s*(\d{1,2})\s*(?:year|yr)s?\b/i);
   if (yearMatch) {
     const years = Number(yearMatch[1]);
     if (years >= 1 && years <= 25) {
@@ -270,8 +477,9 @@ function computeEndDateFromWarrantyDuration(startDate, text) {
     }
   }
 
-  const monthMatch = text.match(/\b(\d{1,2})\s*(?:month|mo)s?\s*(?:limited\s+|standard\s+|manufacturer\s+)?warranty\b/i)
-    || text.match(/\bwarranty(?:\s*period|\s*duration|\s*coverage)?\s*[:\-–]?\s*(\d{1,2})\s*(?:month|mo)s?\b/i);
+  const monthMatch =
+    text.match(/\b(\d{1,2})\s*(?:month|mo)s?\s*(?:limited\s+|standard\s+|manufacturer\s+)?(?:warranty|validity)\b/i) ||
+    text.match(/\b(?:warranty|validity)(?:\s*period|\s*duration|\s*coverage)?\s*[:\-–]?\s*(\d{1,2})\s*(?:month|mo)s?\b/i);
   if (monthMatch) {
     const months = Number(monthMatch[1]);
     if (months >= 1 && months <= 120) {
@@ -286,22 +494,27 @@ function computeEndDateFromWarrantyDuration(startDate, text) {
 
 /**
  * Classifies extracted text into candidate document name, issue date, and expiry date.
+ * Works with wide synonym labels ("Validity", "Valid Thru", "Due On", "Renew By", etc.)
+ * AND automatically extracts dates even when NO matching label words exist on the page.
  */
-function analyzeExtractedText(rawText) {
+function analyzeExtractedText(rawText, method = 'pdf-parse') {
   const cleaned = String(rawText || '').replace(/\r/g, '\n').trim();
-  if (cleaned.length < 15) {
+  const dateMatches = extractDatesFromText(cleaned);
+
+  // Even a very short scan (e.g. "Valid 20/08/2028") should succeed if it contains a valid date!
+  if (cleaned.length < 15 && dateMatches.length === 0) {
     return {
       status: 'no_text_detected',
-      method: 'pdf-parse',
+      method,
       detectedDocumentName: null,
       detectedIssueDate: null,
       detectedExpiryDate: null,
       detectedDates: [],
+      detectedDateDetails: [],
       textPreview: '',
       message:
         'No selectable text was found in this PDF. It appears to be a scanned/image-only PDF. ' +
-        'Scanned PDFs require an external OCR engine (such as Tesseract OCR, Google Cloud Vision API, or AWS Textract). ' +
-        'Please enter the details and dates manually below.',
+        'Scanned PDFs require an image OCR scan (or manual entry below).',
     };
   }
 
@@ -310,58 +523,132 @@ function analyzeExtractedText(rawText) {
     .map((l) => l.trim())
     .filter((l) => l.length >= 3 && l.length <= 120);
 
-  const detectedDocumentName = lines[0] || null;
-  const dateMatches = extractDatesFromText(cleaned);
-
-  const expiryKeywords = /(expir|valid\s*up\s*to|valid\s*until|valid\s*thru|valid\s*till|due\s*date|end\s*date|renewal|validity)/i;
-  const issueKeywords = /(issue|issued|date\s*of\s*issue|start\s*date|purchase|effective|created|dated|receipt\s*date|invoice\s*date|bill\s*date|payment\s*date|transaction\s*date|paid\s*on|\bdate\b)/i;
+  const detectedDocumentName = pickHeadingLine(lines);
 
   let detectedExpiryDate = null;
   let detectedIssueDate = null;
+  let matchedByKeyword = false;
 
-  for (const m of dateMatches) {
-    if (!detectedExpiryDate && expiryKeywords.test(m.context)) {
+  // 1. Check explicit date ranges first (e.g., "01/04/2025 to 31/03/2028")
+  const rangePair = findDateRangePair(cleaned, dateMatches);
+  if (rangePair) {
+    detectedIssueDate = rangePair.start;
+    detectedExpiryDate = rangePair.end;
+    matchedByKeyword = true;
+  }
+
+  // 2. Match expanded issue / expiry / validity synonyms (same line OR label on previous line)
+  const nonDobMatches = dateMatches.filter((m) => !m.isDob);
+  const workingMatches = nonDobMatches.length > 0 ? nonDobMatches : dateMatches;
+
+  for (const m of workingMatches) {
+    const isExplicitStart = /(valid\s*from|effective\s*from|start\s*date|from\s*date|period\s*from|date\s*of\s*issue|issue\s*date)/i.test(
+      m.context
+    );
+    const hasExpiryCue = !isExplicitStart && EXPIRY_KEYWORDS.test(m.context);
+    const hasIssueCue = ISSUE_KEYWORDS.test(m.context);
+
+    if (!detectedExpiryDate && hasExpiryCue) {
       detectedExpiryDate = m.date;
-    } else if (!detectedIssueDate && issueKeywords.test(m.context)) {
+      matchedByKeyword = true;
+    } else if (!detectedIssueDate && hasIssueCue) {
       detectedIssueDate = m.date;
+      matchedByKeyword = true;
     }
   }
 
-  const uniqueDates = Array.from(new Map(dateMatches.map((m) => [m.iso, m.date])).values()).sort(
-    (a, b) => a.getTime() - b.getTime()
+  // Deduplicate and sort candidate dates chronologically
+  const uniqueAllMap = new Map();
+  for (const m of dateMatches) {
+    if (!uniqueAllMap.has(m.iso)) {
+      uniqueAllMap.set(m.iso, m);
+    }
+  }
+  const uniqueAllSorted = Array.from(uniqueAllMap.values()).sort(
+    (a, b) => a.date.getTime() - b.date.getTime()
   );
 
-  if (!detectedIssueDate && !detectedExpiryDate && uniqueDates.length === 1) {
-    detectedIssueDate = uniqueDates[0];
+  const uniqueCandidateDates = Array.from(
+    new Map(workingMatches.map((m) => [m.iso, m.date])).values()
+  ).sort((a, b) => a.getTime() - b.getTime());
+
+  // 3. Label-independent smart chronological fallback (works even if NO label words match!)
+  if (uniqueCandidateDates.length >= 2) {
+    if (!detectedIssueDate) {
+      const earliest = uniqueCandidateDates[0];
+      if (!detectedExpiryDate || earliest.getTime() < detectedExpiryDate.getTime()) {
+        detectedIssueDate = earliest;
+      }
+    }
+    if (!detectedExpiryDate) {
+      const latest = uniqueCandidateDates[uniqueCandidateDates.length - 1];
+      if (!detectedIssueDate || latest.getTime() > detectedIssueDate.getTime()) {
+        detectedExpiryDate = latest;
+      }
+    }
+  } else if (uniqueCandidateDates.length === 1 && !detectedIssueDate && !detectedExpiryDate) {
+    // Single date with NO recognized keyword: future date -> Expiry/Validity; today/past -> Issue Date
+    const singleDate = uniqueCandidateDates[0];
+    if (singleDate.getTime() > startOfTodayUtc().getTime()) {
+      detectedExpiryDate = singleDate;
+    } else {
+      detectedIssueDate = singleDate;
+    }
   }
-  if (!detectedIssueDate && uniqueDates.length >= 2) {
-    detectedIssueDate = uniqueDates[0];
+
+  // Ensure chronological sanity if both dates are set and inverted
+  if (
+    detectedIssueDate &&
+    detectedExpiryDate &&
+    detectedIssueDate.getTime() > detectedExpiryDate.getTime()
+  ) {
+    const tmp = detectedIssueDate;
+    detectedIssueDate = detectedExpiryDate;
+    detectedExpiryDate = tmp;
   }
-  if (!detectedExpiryDate && uniqueDates.length >= 2) {
-    detectedExpiryDate = uniqueDates[uniqueDates.length - 1];
+
+  const detectedDateDetails = uniqueAllSorted.map((m) => ({
+    iso: m.iso,
+    raw: m.raw,
+    label: m.labelSnippet || '',
+    isDob: Boolean(m.isDob),
+  }));
+
+  const sourceLabel =
+    method === 'browser-tesseract-ocr'
+      ? 'scanned PDF (image OCR)'
+      : method === 'ocr-space'
+      ? 'scanned PDF (cloud OCR)'
+      : 'PDF text';
+
+  let message;
+  if (uniqueAllSorted.length > 0) {
+    message = matchedByKeyword
+      ? `Extracted ${uniqueAllSorted.length} date(s) from the ${sourceLabel}. Please review and confirm before saving.`
+      : `Extracted ${uniqueAllSorted.length} date(s) from the ${sourceLabel} (auto-assigned even without standard labels). You can also click any detected date below to assign it.`;
+  } else {
+    message = `Text was extracted from the ${sourceLabel}, but no valid dates were detected. Please enter dates manually.`;
   }
 
   return {
     status: 'extracted',
-    method: 'pdf-parse',
+    method,
     detectedDocumentName,
     detectedIssueDate: toIsoDate(detectedIssueDate),
     detectedExpiryDate: toIsoDate(detectedExpiryDate),
-    detectedDates: uniqueDates.map((d) => toIsoDate(d)),
+    detectedDates: uniqueAllSorted.map((m) => m.iso),
+    detectedDateDetails,
     textPreview: cleaned.slice(0, 500),
     rawText: cleaned.slice(0, 5000),
-    message:
-      uniqueDates.length > 0
-        ? `Extracted ${uniqueDates.length} date(s) from the PDF text. Please review and confirm before saving.`
-        : 'Text was extracted from the PDF, but no clear issue or expiry dates were detected. Please verify or enter dates manually.',
+    message,
   };
 }
 
 /**
  * Bill-specific PDF text analyzer: bill name, category, amount, due date, and consumer/account notes.
  */
-function analyzeBillText(rawText) {
-  const base = analyzeExtractedText(rawText);
+function analyzeBillText(rawText, method = 'pdf-parse') {
+  const base = analyzeExtractedText(rawText, method);
   if (base.status !== 'extracted') {
     return {
       ...base,
@@ -375,12 +662,13 @@ function analyzeBillText(rawText) {
 
   const cleaned = String(rawText || '').replace(/\r/g, '\n').trim();
   const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
-  const dateMatches = extractDatesFromText(cleaned);
+  const dateMatches = extractDatesFromText(cleaned).filter((m) => !m.isDob);
   const uniqueDates = Array.from(new Map(dateMatches.map((m) => [m.iso, m.date])).values()).sort(
     (a, b) => a.getTime() - b.getTime()
   );
 
-  const dueKeywords = /(due\s*date|payment\s*due|pay\s*by|last\s*date|payable\s*by|due\s*on|pay\s*before|expiry|valid\s*till)/i;
+  const dueKeywords =
+    /(due\s*(?:date|dt|on|by)|payment\s*due|pay\s*by|last\s*date|payable\s*by|pay\s*before|expir|valid\s*(?:till|until|up\s*to|upto|thru)|validity|renew)/i;
   let dueDate = null;
   for (const m of dateMatches) {
     if (dueKeywords.test(m.context) || dueKeywords.test(m.line)) {
@@ -425,8 +713,8 @@ function analyzeBillText(rawText) {
 /**
  * Warranty-specific PDF text analyzer: product name, brand, category, purchase/start/end dates, and serial notes.
  */
-function analyzeWarrantyText(rawText) {
-  const base = analyzeExtractedText(rawText);
+function analyzeWarrantyText(rawText, method = 'pdf-parse') {
+  const base = analyzeExtractedText(rawText, method);
   if (base.status !== 'extracted') {
     return {
       ...base,
@@ -442,23 +730,30 @@ function analyzeWarrantyText(rawText) {
 
   const cleaned = String(rawText || '').replace(/\r/g, '\n').trim();
   const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
-  const dateMatches = extractDatesFromText(cleaned);
+  const dateMatches = extractDatesFromText(cleaned).filter((m) => !m.isDob);
   const uniqueDates = Array.from(new Map(dateMatches.map((m) => [m.iso, m.date])).values()).sort(
     (a, b) => a.getTime() - b.getTime()
   );
 
   const purchaseKw = /(purchase\s*date|date\s*of\s*purchase|invoice\s*date|order\s*date|bill\s*date|bought\s*on)/i;
-  const startKw = /(warranty\s*start|start\s*date|valid\s*from|coverage\s*start|effective\s*from)/i;
-  const endKw = /(warranty\s*end|end\s*date|expir|valid\s*(?:until|till|up\s*to|thru)|coverage\s*end|valid\s*through)/i;
+  const startKw = /(warranty\s*start|start\s*date|valid\s*from|coverage\s*start|effective\s*from|from\s*date)/i;
+  const endKw =
+    /(warranty\s*end|end\s*date|expir|valid\s*(?:until|till|up\s*to|upto|thru|through)|validity|coverage\s*end|to\s*date)/i;
 
   let purchaseDate = null;
   let startDate = null;
   let endDate = null;
 
+  const rangePair = findDateRangePair(cleaned, dateMatches);
+  if (rangePair) {
+    startDate = rangePair.start;
+    endDate = rangePair.end;
+  }
+
   for (const m of dateMatches) {
     if (!purchaseDate && purchaseKw.test(m.context)) purchaseDate = m.date;
     if (!startDate && startKw.test(m.context)) startDate = m.date;
-    if (!endDate && endKw.test(m.context)) endDate = m.date;
+    if (!endDate && endKw.test(m.context) && !startKw.test(m.context)) endDate = m.date;
   }
 
   if (!purchaseDate && uniqueDates.length >= 1) {
@@ -483,7 +778,10 @@ function analyzeWarrantyText(rawText) {
   const detectedBrand = guessWarrantyBrand(cleaned, lines);
   const detectedCategory = guessWarrantyCategory(cleaned);
 
-  const serial = extractLabeledValue(lines, /^(?:serial\s*(?:no|number|#)|s\/n|imei|model\s*(?:no|number)|warranty\s*(?:no|id))\s*[:\-–]\s*(.+)$/i);
+  const serial = extractLabeledValue(
+    lines,
+    /^(?:serial\s*(?:no|number|#)|s\/n|imei|model\s*(?:no|number)|warranty\s*(?:no|id))\s*[:\-–]\s*(.+)$/i
+  );
   const detectedNotes = serial ? `Serial / Model: ${serial}` : null;
 
   const foundBits = [];
@@ -510,8 +808,8 @@ function analyzeWarrantyText(rawText) {
 /**
  * Service-record-specific PDF text analyzer: product name, service centre, service date, next service date, amount & notes.
  */
-function analyzeServiceRecordText(rawText) {
-  const base = analyzeExtractedText(rawText);
+function analyzeServiceRecordText(rawText, method = 'pdf-parse') {
+  const base = analyzeExtractedText(rawText, method);
   if (base.status !== 'extracted') {
     return {
       ...base,
@@ -526,13 +824,15 @@ function analyzeServiceRecordText(rawText) {
 
   const cleaned = String(rawText || '').replace(/\r/g, '\n').trim();
   const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
-  const dateMatches = extractDatesFromText(cleaned);
+  const dateMatches = extractDatesFromText(cleaned).filter((m) => !m.isDob);
   const uniqueDates = Array.from(new Map(dateMatches.map((m) => [m.iso, m.date])).values()).sort(
     (a, b) => a.getTime() - b.getTime()
   );
 
-  const nextKw = /(next\s*service|next\s*due|next\s*visit|next\s*maintenance|recommended\s*next|upcoming\s*service|due\s*on)/i;
-  const serviceKw = /(service\s*date|visit\s*date|job\s*date|date\s*of\s*service|invoice\s*date|completed\s*on|bill\s*date|\bdate\b)/i;
+  const nextKw =
+    /(next\s*service|next\s*due|next\s*visit|next\s*maintenance|recommended\s*next|upcoming\s*service|due\s*(?:on|date|by)|valid\s*(?:till|until|up\s*to)|validity)/i;
+  const serviceKw =
+    /(service\s*date|visit\s*date|job\s*date|date\s*of\s*service|invoice\s*date|completed\s*on|bill\s*date|\bdate\b)/i;
 
   let nextServiceDate = null;
   let serviceDate = null;
@@ -560,15 +860,20 @@ function analyzeServiceRecordText(rawText) {
     pickHeadingLine(lines);
 
   const detectedServiceCentre =
-    extractLabeledValue(lines, /^(?:service\s*cent(?:re|er)|authorized\s*service(?:\s*cent(?:re|er))?|workshop|garage|dealer|service\s*provider|hub)\s*[:\-–]\s*(.+)$/i) ||
+    extractLabeledValue(
+      lines,
+      /^(?:service\s*cent(?:re|er)|authorized\s*service(?:\s*cent(?:re|er))?|workshop|garage|dealer|service\s*provider|hub)\s*[:\-–]\s*(.+)$/i
+    ) ||
     lines.find((l) => /(service\s*cent(?:re|er)|motors|care\s*hub|authorized\s*care|workshop|garage)/i.test(l) && l.length <= 90) ||
     null;
 
   const detectedAmountPaid = extractAmountFromText(cleaned);
 
   const detectedDescription =
-    extractLabeledValue(lines, /^(?:work\s*done|service\s*description|service\s*details|description|job\s*details|remarks|parts\s*replaced|maintenance\s*notes)\s*[:\-–]\s*(.+)$/i) ||
-    null;
+    extractLabeledValue(
+      lines,
+      /^(?:work\s*done|service\s*description|service\s*details|description|job\s*details|remarks|parts\s*replaced|maintenance\s*notes)\s*[:\-–]\s*(.+)$/i
+    ) || null;
 
   const foundBits = [];
   if (detectedProductName) foundBits.push('product');
@@ -591,9 +896,57 @@ function analyzeServiceRecordText(rawText) {
   };
 }
 
+function analyzeTextByRecordType(rawText, recordType = 'document', method = 'pdf-parse') {
+  if (recordType === 'bill') return analyzeBillText(rawText, method);
+  if (recordType === 'warranty') return analyzeWarrantyText(rawText, method);
+  if (recordType === 'service') return analyzeServiceRecordText(rawText, method);
+  return analyzeExtractedText(rawText, method);
+}
+
+/**
+ * Optional free cloud OCR fallback (OCR.space) when OCR_SPACE_API_KEY is configured in environment.
+ * Enables server-side scanned PDF OCR for both Web & Android clients without taxing Render RAM.
+ */
+async function tryCloudOcrSpace(buffer) {
+  const apiKey = (process.env.OCR_SPACE_API_KEY || '').trim();
+  if (!apiKey || !buffer || buffer.length > 5 * 1024 * 1024 || typeof fetch !== 'function') {
+    return null;
+  }
+
+  try {
+    const form = new FormData();
+    form.append('apikey', apiKey);
+    form.append('language', 'eng');
+    form.append('isOverlayRequired', 'false');
+    form.append('detectOrientation', 'true');
+    form.append('scale', 'true');
+    form.append('OCREngine', '2');
+    form.append('filetype', 'PDF');
+    form.append('file', new Blob([buffer], { type: 'application/pdf' }), 'scanned.pdf');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    const resp = await fetch('https://api.ocr.space/parse/image', {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    if (!json || json.IsErroredOnProcessing || !Array.isArray(json.ParsedResults)) return null;
+
+    const text = json.ParsedResults.map((r) => r.ParsedText || '').join('\n').trim();
+    return text.length > 0 ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Extracts text and dates from a PDF Buffer or file path.
- * Never pretends OCR succeeded when extraction fails or the PDF is image-only.
+ * Uses pdf-parse first, optionally falls back to cloud OCR if configured, and flags scanned PDFs
+ * cleanly so the web client can run instant in-browser image OCR (PDF.js + Tesseract.js).
  */
 async function extractRecordMetadata(filePathOrBuffer, recordType = 'document') {
   try {
@@ -608,10 +961,18 @@ async function extractRecordMetadata(filePathOrBuffer, recordType = 'document') 
     const parsed = await pdfParse(buffer);
     const rawText = parsed.text || '';
 
-    if (recordType === 'bill') return analyzeBillText(rawText);
-    if (recordType === 'warranty') return analyzeWarrantyText(rawText);
-    if (recordType === 'service') return analyzeServiceRecordText(rawText);
-    return analyzeExtractedText(rawText);
+    const initialResult = analyzeTextByRecordType(rawText, recordType, 'pdf-parse');
+    if (initialResult.status === 'extracted') {
+      return initialResult;
+    }
+
+    // If pdf-parse found no embedded text layer, try optional server-side cloud OCR if configured
+    const cloudText = await tryCloudOcrSpace(buffer);
+    if (cloudText) {
+      return analyzeTextByRecordType(cloudText, recordType, 'ocr-space');
+    }
+
+    return initialResult;
   } catch (err) {
     return {
       status: 'failed',
@@ -620,6 +981,7 @@ async function extractRecordMetadata(filePathOrBuffer, recordType = 'document') 
       detectedIssueDate: null,
       detectedExpiryDate: null,
       detectedDates: [],
+      detectedDateDetails: [],
       textPreview: '',
       message: `PDF text extraction could not process this file (${err.message}). Please enter the details manually.`,
     };
@@ -631,12 +993,14 @@ async function extractPdfMetadata(filePathOrBuffer) {
 }
 
 module.exports = {
+  normalizeOcrTextForDates,
   extractDatesFromText,
   extractAmountFromText,
   analyzeExtractedText,
   analyzeBillText,
   analyzeWarrantyText,
   analyzeServiceRecordText,
+  analyzeTextByRecordType,
   extractRecordMetadata,
   extractPdfMetadata,
 };

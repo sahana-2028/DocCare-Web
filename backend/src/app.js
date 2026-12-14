@@ -33,12 +33,13 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://unpkg.com', 'https://cdn.jsdelivr.net'],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'blob:', 'https://unpkg.com', 'https://cdn.jsdelivr.net'],
+        workerSrc: ["'self'", 'blob:', 'https://unpkg.com', 'https://cdn.jsdelivr.net'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-        imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
         frameSrc: ["'self'", 'https://res.cloudinary.com', 'blob:'],
-        connectSrc: ["'self'", 'https://res.cloudinary.com', 'http://localhost:*', 'http://127.0.0.1:*', 'https://*'],
+        connectSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com', 'http://localhost:*', 'http://127.0.0.1:*', 'https://*'],
         objectSrc: ["'self'", 'https://res.cloudinary.com', 'blob:'],
       },
     },

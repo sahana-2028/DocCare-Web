@@ -6,7 +6,7 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateServiceRecordInput } = require('../validators/serviceRecordValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
-const { extractRecordMetadata } = require('../services/ocrService');
+const { extractRecordMetadata, analyzeTextByRecordType } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
 
 /**
@@ -15,11 +15,14 @@ const { scheduleRecordReminders, cancelRecordReminders } = require('../services/
  */
 async function extractServiceOcr(req, res, next) {
   try {
-    if (!req.file) {
+    const clientText = typeof req.body?.extractedText === 'string' ? req.body.extractedText : '';
+    if (!req.file && !clientText.trim()) {
       throw new AppError('Please select a PDF file to scan for service details.', 400, 'FILE_REQUIRED');
     }
 
-    const ocrResult = await extractRecordMetadata(req.file.path, 'service');
+    const ocrResult = req.file
+      ? await extractRecordMetadata(req.file.path, 'service')
+      : analyzeTextByRecordType(clientText, 'service', req.body?.method || 'browser-tesseract-ocr');
 
     return sendSuccess(res, {
       message: ocrResult.message,
@@ -34,6 +37,7 @@ async function extractServiceOcr(req, res, next) {
           detectedAmountPaid: ocrResult.detectedAmountPaid ?? null,
           detectedDescription: ocrResult.detectedDescription || null,
           detectedDates: ocrResult.detectedDates || [],
+          detectedDateDetails: ocrResult.detectedDateDetails || [],
           textPreview: ocrResult.textPreview || '',
           message: ocrResult.message,
         },

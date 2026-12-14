@@ -7,7 +7,7 @@ const { assertValid } = require('../middleware/validateMiddleware');
 const { removeTempFile } = require('../middleware/uploadMiddleware');
 const { validateWarrantyInput } = require('../validators/warrantyValidator');
 const { uploadPdfToCloudinary, deletePdfFromCloudinary } = require('../services/storageService');
-const { extractRecordMetadata } = require('../services/ocrService');
+const { extractRecordMetadata, analyzeTextByRecordType } = require('../services/ocrService');
 const { scheduleRecordReminders, cancelRecordReminders } = require('../services/reminderService');
 const { startOfTodayUtc } = require('../utils/dateUtils');
 
@@ -17,11 +17,14 @@ const { startOfTodayUtc } = require('../utils/dateUtils');
  */
 async function extractWarrantyOcr(req, res, next) {
   try {
-    if (!req.file) {
+    const clientText = typeof req.body?.extractedText === 'string' ? req.body.extractedText : '';
+    if (!req.file && !clientText.trim()) {
       throw new AppError('Please select a PDF file to scan for warranty details.', 400, 'FILE_REQUIRED');
     }
 
-    const ocrResult = await extractRecordMetadata(req.file.path, 'warranty');
+    const ocrResult = req.file
+      ? await extractRecordMetadata(req.file.path, 'warranty')
+      : analyzeTextByRecordType(clientText, 'warranty', req.body?.method || 'browser-tesseract-ocr');
 
     return sendSuccess(res, {
       message: ocrResult.message,
@@ -37,6 +40,7 @@ async function extractWarrantyOcr(req, res, next) {
           detectedWarrantyEndDate: ocrResult.detectedWarrantyEndDate || null,
           detectedNotes: ocrResult.detectedNotes || null,
           detectedDates: ocrResult.detectedDates || [],
+          detectedDateDetails: ocrResult.detectedDateDetails || [],
           textPreview: ocrResult.textPreview || '',
           message: ocrResult.message,
         },
